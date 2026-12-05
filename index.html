@@ -5,11 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101e2d" />
     <title>SmartHome · ETE9 Nhóm 13</title>
-    <script
-      defer
-      src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"
-    ></script>
     <link rel="stylesheet" href="./style.css" />
+    <script defer src="./mqtt-lab.js"></script>
   </head>
   <body>
     <header>
@@ -19,7 +16,7 @@
       </div>
       <div class="connection" role="status">
         <i id="dot" class="dot"></i
-        ><span id="connection">Đang kết nối MQTT…</span>
+        ><span id="connection">Mô hình MQTT trong trình duyệt</span>
       </div>
     </header>
     <main class="shell">
@@ -29,8 +26,8 @@
             <div class="eyebrow">Connected living / 01</div>
             <h1>Ngôi nhà trong tầm tay.</h1>
             <p>
-              Quản lý thiết bị thông minh thông qua hệ thống MQTT và máy chủ xác
-              thực của Nhóm 13.
+              Khám phá cách web, broker và thiết bị trao đổi bản tin MQTT. Theo
+              dõi từng chặng truyền lệnh trong hệ thống của Nhóm 13.
             </p>
           </div>
           <div class="flow">
@@ -45,6 +42,15 @@
             Nhập thông tin tài khoản để quản lý thiết bị của bạn.
           </p>
           <form id="loginForm">
+            <label for="runMode">Chế độ hoạt động</label>
+            <select id="runMode" name="runMode">
+              <option value="demo">Minh họa MQTT — không cần server C</option>
+              <option value="live">MQTT thật — cần server C đang chạy</option>
+            </select>
+            <p class="muted" id="modeHelp">
+              Dùng UID_01 / 123456 hoặc UID_02 / 654321. Các thiết bị được mô
+              phỏng trong trình duyệt.
+            </p>
             <label for="uid">UID tài khoản</label
             ><input
               id="uid"
@@ -74,7 +80,7 @@
                 Hiện
               </button>
             </div>
-            <button class="primary" id="loginButton" type="submit" disabled>
+            <button class="primary" id="loginButton" type="submit">
               Đăng nhập
             </button>
             <p
@@ -83,7 +89,7 @@
               role="status"
               aria-live="polite"
             >
-              Đang chờ kết nối tới broker…
+              Sẵn sàng đăng nhập vào mô hình minh họa.
             </p>
           </form>
           <!--<div class="note">
@@ -108,15 +114,191 @@
             <span>Tổng thiết bị</span><strong id="total">0</strong>
           </div>
           <div class="metric">
-            <span>Server báo ON</span><strong id="onCount">0</strong>
+            <span id="onLabel">Thiết bị đang bật (mô phỏng)</span
+            ><strong id="onCount">0</strong>
           </div>
           <div class="metric">
             <span>Chưa xác định</span><strong id="unknownCount">0</strong>
           </div>
         </div>
+        <section class="mqtt-lab" aria-labelledby="labTitle">
+          <div class="section-head">
+            <div>
+              <div class="eyebrow">MQTT / Publish &amp; Subscribe</div>
+              <h2 id="labTitle">Một lệnh đi qua hệ thống như thế nào?</h2>
+            </div>
+            <span class="tag" id="labMode">Mô phỏng trong trình duyệt</span>
+          </div>
+          <p class="muted" id="labDescription">
+            Chọn thiết bị, gửi lệnh và quan sát từng chặng. Web và thiết bị đều
+            là MQTT client; broker chuyển bản tin theo topic đã đăng ký.
+          </p>
+          <div class="lab-toolbar">
+            <div>
+              <label for="labDevice">Thiết bị</label
+              ><select id="labDevice"></select>
+            </div>
+            <div>
+              <label for="labCommand">Lệnh</label
+              ><select id="labCommand">
+                <option value="ON">ON — Bật</option>
+                <option value="OFF">OFF — Tắt</option>
+              </select>
+            </div>
+            <button class="primary" id="labSend" type="button">
+              Gửi lệnh →
+            </button>
+          </div>
+          <div class="lab-experiments" id="labExperiments">
+            <label
+              ><input type="checkbox" id="labOffline" /> Ngắt kết nối thiết
+              bị</label
+            >
+            <label
+              ><input type="checkbox" id="labUnsubscribe" /> Web ngừng subscribe
+              trạng thái</label
+            >
+            <label for="labSpeed"
+              >Tốc độ
+              <select id="labSpeed">
+                <option value="1100">Chậm để quan sát</option>
+                <option value="400">Nhanh</option>
+              </select></label
+            >
+          </div>
+          <div class="mqtt-route" aria-label="Luồng bản tin MQTT">
+            <div class="mqtt-node" id="labWeb">
+              <span class="node-symbol" aria-hidden="true">▣</span
+              ><strong>Web / User</strong
+              ><small>Publish lệnh · Subscribe trạng thái</small
+              ><span class="node-state" id="labWebState">Sẵn sàng</span>
+            </div>
+            <div class="mqtt-link" id="labLinkA">
+              <span class="link-forward">PUBLISH →</span
+              ><span class="packet forward"></span
+              ><span class="packet backward"></span
+              ><span class="link-backward">← PUBLISH trạng thái</span>
+            </div>
+            <div class="mqtt-node broker-node" id="labBroker">
+              <span class="node-symbol" aria-hidden="true">⇄</span
+              ><strong>MQTT broker</strong
+              ><small>Đối chiếu topic · Chuyển bản tin</small
+              ><span class="node-state" id="labBrokerState">Chờ bản tin</span>
+            </div>
+            <div class="mqtt-link" id="labLinkB">
+              <span class="link-forward">PUBLISH →</span
+              ><span class="packet forward"></span
+              ><span class="packet backward"></span
+              ><span class="link-backward">← PUBLISH trạng thái</span>
+            </div>
+            <div class="mqtt-node" id="labSensor">
+              <span class="node-symbol" aria-hidden="true">◉</span
+              ><strong id="labSensorTitle">Thiết bị / actuator</strong
+              ><small>Subscribe lệnh · Publish trạng thái</small
+              ><span class="node-state" id="labSensorState">Chờ lệnh</span>
+            </div>
+          </div>
+          <div class="lab-progress" role="status" aria-live="polite">
+            <strong id="labStep">Sẵn sàng</strong
+            ><span id="labExplanation"
+              >Bấm “Gửi lệnh” hoặc Bật / Tắt trên thẻ thiết bị bên dưới.</span
+            >
+          </div>
+          <div class="lab-packets">
+            <div>
+              <span class="eyebrow">Bản tin điều khiển</span
+              ><code id="labControlTopic">Chưa gửi lệnh</code>
+              <div>
+                Payload: <code id="labControlPayload">—</code>
+                <span class="tag">QoS 1 · retain false</span>
+              </div>
+            </div>
+            <div>
+              <span class="eyebrow">Bản tin trạng thái</span
+              ><code id="labStatusTopic">Chưa có phản hồi</code>
+              <div>Payload: <code id="labStatusPayload">—</code></div>
+            </div>
+          </div>
+          <details open class="lab-details">
+            <summary>Ai đang subscribe topic nào?</summary>
+            <ul id="labSubscriptions"></ul>
+          </details>
+          <ol
+            id="labTrace"
+            class="lab-trace"
+            aria-label="Các chặng truyền bản tin"
+          ></ol>
+          <details class="lab-details">
+            <summary>Hiểu thêm về MQTT và hệ thống này</summary>
+            <div class="lesson-grid">
+              <article>
+                <h3>Publisher &amp; Subscriber</h3>
+                <p>
+                  Client gửi bản tin bằng PUBLISH; client muốn nhận phải
+                  SUBSCRIBE trước. Một client có thể giữ cả hai vai trò. Broker
+                  không tự hiểu ON/OFF và không kiểm tra tài khoản ứng dụng thay
+                  server.
+                </p>
+              </article>
+              <article>
+                <h3>Topic &amp; payload</h3>
+                <p>
+                  Topic là địa chỉ định tuyến, ví dụ
+                  <code>…/Den_Khach/control</code>. Payload là nội dung như
+                  <code>ON</code>. Hệ thống C hiện tại quy ước payload lệnh là
+                  <code>mật_khẩu:ON</code>.
+                </p>
+              </article>
+              <article>
+                <h3>QoS 1 ≠ thiết bị đã bật</h3>
+                <p>
+                  QoS 0: tối đa một lần; QoS 1: ít nhất một lần, có thể lặp; QoS
+                  2: đúng một lần ở tầng truyền MQTT tương ứng. PUBACK của QoS 1
+                  chỉ xác nhận chặng MQTT, không chứng minh phần cứng đã thực
+                  hiện lệnh. Ứng dụng phải nhận bản tin trạng thái riêng.
+                </p>
+              </article>
+              <article>
+                <h3>Sensor, actuator &amp; server C</h3>
+                <p>
+                  Sensor đo dữ liệu (nhiệt độ, ánh sáng); actuator thực hiện
+                  lệnh (đèn, quạt). Mô hình này minh họa actuator phản hồi trạng
+                  thái. Trong code hiện tại, server C kiểm tra tài khoản và trả
+                  trạng thái thay cho thiết bị; chưa có phản hồi từ phần cứng
+                  thật.
+                </p>
+              </article>
+              <article>
+                <h3>Wildcard &amp; retain</h3>
+                <p>
+                  <code>+</code> khớp một cấp topic, <code>#</code> khớp các cấp
+                  còn lại và phải đứng cuối. Với retain false ở mô hình này,
+                  client đang offline hoặc chưa subscribe không nhận lại bản tin
+                  cũ khi kết nối lại (clean session, không lưu hàng đợi
+                  offline).
+                </p>
+              </article>
+              <article>
+                <h3>Hai cách kiểm chứng</h3>
+                <p>
+                  Minh họa: mọi chặng là mô phỏng chạy trong trình duyệt. MQTT
+                  thật: web kết nối broker Mosquitto và server C; giao diện chỉ
+                  xác nhận những gì web gửi/nhận được, không quan sát trực tiếp
+                  đường truyền bên trong broker.
+                </p>
+                <a
+                  href="https://mosquitto.org/man/mqtt-7.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Tài liệu MQTT của Eclipse Mosquitto ↗</a
+                >
+              </article>
+            </div>
+          </details>
+        </section>
         <div class="section-head">
           <h2>Danh sách thiết bị</h2>
-          <span class="muted">Phản hồi từ server C</span>
+          <span class="muted" id="deviceSource">Trạng thái mô phỏng</span>
         </div>
         <div id="devices" class="device-grid"></div>
         <div class="log-panel">
@@ -126,7 +308,7 @@
           </div>
           <ul id="logs" class="logs" aria-live="polite"></ul>
         </div>
-        <p class="muted">
+        <p class="muted" id="stateDisclaimer">
           Trạng thái hiển thị là lệnh được server xác nhận, không phải dữ liệu
           cảm biến hay xác nhận từ phần cứng.
         </p>
@@ -153,6 +335,31 @@
           session = null,
           generation = 0;
         const deviceMap = new Map();
+        const accounts = {
+          UID_01: {
+            pass: "123456",
+            devices: ["Den_Khach", "Dieu_Hoa", "Quat_Tran"],
+          },
+          UID_02: { pass: "654321", devices: ["Den_Ngu", "May_Loc_Khong_Khi"] },
+        };
+        let lab = null;
+        const isDemo = () => $("runMode").value === "demo";
+        lab = new MqttLearningLab({
+          base: BASE,
+          names: info,
+          getSession: () => session,
+          onCommand: (id, cmd) => control(deviceMap.get(id), cmd),
+          onBusy: () => deviceMap.forEach(render),
+          onStatus: (id, state, text) => {
+            const d = deviceMap.get(id);
+            if (!d) return;
+            d.state = state;
+            d.response.textContent = text;
+            render(d);
+            log(`${id}: ${text}`);
+          },
+          onLog: log,
+        });
         function message(s, kind = "") {
           $("loginMessage").textContent = s;
           $("loginMessage").className = "message " + kind;
@@ -161,7 +368,9 @@
           return !!client?.connected;
         }
         function loginEnabled() {
-          $("loginButton").disabled = !connected() || !!pendingLogin;
+          $("loginButton").disabled =
+            (!isDemo() && !connected()) || !!pendingLogin;
+          $("runMode").disabled = !!pendingLogin;
           $("loginButton").textContent = pendingLogin
             ? "Đang xác thực…"
             : "Đăng nhập";
@@ -214,6 +423,7 @@
         }
         function reset(reason) {
           generation++;
+          lab.reset();
           if (pendingLogin) {
             clearTimeout(pendingLogin.timer);
             unsubscribe(`${BASE}/${pendingLogin.uid}/devices`);
@@ -260,7 +470,7 @@
                   ? "off"
                   : "");
           d.on.disabled = d.off.disabled =
-            !connected() || !!d.pending || !session;
+            (!isDemo() && !connected()) || !!d.pending || !session || lab.busy;
           metrics();
         }
         function card(id) {
@@ -281,11 +491,21 @@
           d.off.addEventListener("click", () => control(d, "OFF"));
           deviceMap.set(id, d);
           $("devices").append(article);
+          if (isDemo()) {
+            d.state = "OFF";
+            d.response.textContent = "Trạng thái ban đầu: OFF (mô phỏng).";
+          }
           render(d);
         }
         async function control(d, cmd) {
-          if (!session || !connected() || d.pending) return;
+          if (!d || !session || d.pending || lab.busy) return;
+          if (isDemo()) {
+            lab.send(d.id, cmd);
+            return;
+          }
+          if (!connected()) return;
           const s = session;
+          lab.beginLive(d.id, cmd);
           d.pending = cmd;
           d.response.textContent = "Đang chờ server xác nhận…";
           render(d);
@@ -296,6 +516,7 @@
             d.pending = null;
             d.state = null;
             d.response.textContent = msg;
+            lab.finishLive(false, msg);
             log(`${d.id}: ${msg}`, true);
             render(d);
           };
@@ -308,6 +529,7 @@
               `${BASE}/${s.uid}/${d.id}/control`,
               `${s.pass}:${cmd}`,
             );
+            lab.liveAck();
           } catch (e) {
             fail("Không gửi được lệnh: " + e.message);
           }
@@ -333,13 +555,14 @@
             }
             clearTimeout(p.timer);
             pendingLogin = null;
-            session = { uid: p.uid, pass: p.pass };
+            session = { uid: p.uid, pass: p.pass, mode: "live" };
             unsubscribe(`${BASE}/${p.uid}/devices`);
             $("password").value = "";
             $("currentUid").textContent = p.uid;
             $("loginView").hidden = true;
             $("dashboard").hidden = false;
             ids.forEach(card);
+            configureDashboard(ids);
             log("Đăng nhập thành công. Đã nhận " + ids.length + " thiết bị.");
             loginEnabled();
           } catch (e) {
@@ -372,17 +595,39 @@
           }
           d.pending = null;
           d.response.textContent = text;
+          lab.finishLive(text === expected, text);
           render(d);
         }
         $("loginForm").addEventListener("submit", async (e) => {
           e.preventDefault();
-          if (pendingLogin || !connected()) return;
+          if (pendingLogin || (!isDemo() && !connected())) return;
           const uid = $("uid").value.trim(),
             pass = $("password").value;
           if (!validId(uid) || !validPass(pass)) {
             message(
               "UID chỉ dùng chữ, số, _ và -. Mật khẩu tối đa 49 ký tự ASCII, không có khoảng trắng hoặc dấu hai chấm.",
               "error",
+            );
+            return;
+          }
+          if (isDemo()) {
+            const account = Object.hasOwn(accounts, uid) ? accounts[uid] : null;
+            if (!account || account.pass !== pass) {
+              message("Sai UID hoặc mật khẩu.", "error");
+              return;
+            }
+            session = { uid, mode: "demo" };
+            $("password").value = "";
+            $("password").type = "password";
+            $("reveal").textContent = "Hiện";
+            $("reveal").setAttribute("aria-pressed", "false");
+            $("currentUid").textContent = uid;
+            $("loginView").hidden = true;
+            $("dashboard").hidden = false;
+            account.devices.forEach(card);
+            configureDashboard(account.devices);
+            log(
+              "Đăng nhập chế độ minh họa. Không kết nối broker hoặc phần cứng thật.",
             );
             return;
           }
@@ -415,50 +660,121 @@
         $("clearLog").addEventListener("click", () =>
           $("logs").replaceChildren(),
         );
-        if (!window.mqtt) {
-          setConnection("Không tải được MQTT.js", "offline");
-          message(
-            "Không tải được thư viện MQTT.js. Kiểm tra Internet/CDN rồi tải lại trang.",
-            "error",
-          );
-          return;
+        function configureDashboard(ids) {
+          $("onLabel").textContent = isDemo()
+            ? "Web đã nhận ON (mô phỏng)"
+            : "Server báo ON";
+          $("deviceSource").textContent = isDemo()
+            ? "Trạng thái cuối web nhận được · mô phỏng"
+            : "Phản hồi từ server C";
+          $("stateDisclaimer").textContent = isDemo()
+            ? "Mô hình học MQTT chạy trong trình duyệt. Thẻ thiết bị thể hiện trạng thái cuối web nhận được; không điều khiển phần cứng thật."
+            : "Trạng thái là lệnh được server C xác nhận, chưa phải xác nhận từ phần cứng thật.";
+          lab.configure(ids, isDemo() ? "demo" : "live");
         }
-        const rand = Array.from(
-          crypto.getRandomValues(new Uint8Array(8)),
-          (n) => n.toString(16).padStart(2, "0"),
-        ).join("");
-        client = window.mqtt.connect(BROKER, {
-          clientId: "ETE9G13web_" + rand,
-          protocolVersion: 4,
-          clean: true,
-          keepalive: 20,
-          reconnectPeriod: 2500,
-          connectTimeout: 12000,
-          resubscribe: false,
-          queueQoSZero: false,
-        });
-        client.on("connect", () => {
-          setConnection("MQTT đã kết nối", "online");
-          if (!pendingLogin && !session)
-            message("Sẵn sàng đăng nhập.", "success");
-        });
-        client.on("message", receive);
-        client.on("close", () => {
-          if (session || pendingLogin)
-            reset("Mất kết nối. Vui lòng đăng nhập lại khi broker trực tuyến.");
-          setConnection("MQTT mất kết nối", "offline");
-        });
-        client.on("reconnect", () => setConnection("Đang kết nối lại…", ""));
-        client.on("error", () => {
-          if (!connected()) {
-            setConnection("Lỗi kết nối MQTT", "offline");
-            if (!pendingLogin)
+        let loadingMqtt = false;
+        async function startMqtt() {
+          if (client || loadingMqtt) return;
+          loadingMqtt = true;
+          try {
+            if (!window.mqtt)
+              await new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src =
+                  "https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js";
+                script.onload = resolve;
+                script.onerror = () => {
+                  script.remove();
+                  reject(new Error("Không tải được MQTT.js"));
+                };
+                document.head.append(script);
+              });
+          } catch (error) {
+            if (!isDemo()) {
+              setConnection(error.message, "offline");
               message(
-                "Không kết nối được broker. Hệ thống sẽ tự thử lại.",
+                "Không tải được MQTT.js. Hãy kiểm tra Internet hoặc chọn chế độ minh họa.",
                 "error",
               );
+            }
+            return;
+          } finally {
+            loadingMqtt = false;
+          }
+          if (!window.mqtt) {
+            setConnection("Không tải được MQTT.js", "offline");
+            message(
+              "Không tải được thư viện MQTT.js. Kiểm tra Internet/CDN rồi tải lại trang.",
+              "error",
+            );
+            return;
+          }
+          const rand = Array.from(
+            crypto.getRandomValues(new Uint8Array(8)),
+            (n) => n.toString(16).padStart(2, "0"),
+          ).join("");
+          client = window.mqtt.connect(BROKER, {
+            clientId: "ETE9G13web_" + rand,
+            protocolVersion: 4,
+            clean: true,
+            keepalive: 20,
+            reconnectPeriod: 2500,
+            connectTimeout: 12000,
+            resubscribe: false,
+            queueQoSZero: false,
+          });
+          client.on("connect", () => {
+            if (isDemo()) return;
+            setConnection("MQTT đã kết nối", "online");
+            if (!pendingLogin && !session)
+              message("Sẵn sàng đăng nhập.", "success");
+          });
+          client.on("message", receive);
+          client.on("close", () => {
+            if (isDemo()) return;
+            if (session || pendingLogin)
+              reset(
+                "Mất kết nối. Vui lòng đăng nhập lại khi broker trực tuyến.",
+              );
+            setConnection("MQTT mất kết nối", "offline");
+          });
+          client.on("reconnect", () => {
+            if (!isDemo()) setConnection("Đang kết nối lại…", "");
+          });
+          client.on("error", () => {
+            if (isDemo()) return;
+            if (!connected()) {
+              setConnection("Lỗi kết nối MQTT", "offline");
+              if (!pendingLogin)
+                message(
+                  "Không kết nối được broker. Hệ thống sẽ tự thử lại.",
+                  "error",
+                );
+            }
+          });
+        }
+        $("runMode").addEventListener("change", () => {
+          if (isDemo()) {
+            setConnection("Mô hình MQTT trong trình duyệt", "online");
+            $("modeHelp").textContent =
+              "Dùng UID_01 / 123456 hoặc UID_02 / 654321. Thiết bị được mô phỏng trong trình duyệt.";
+            message("Sẵn sàng đăng nhập vào mô hình minh họa.", "success");
+          } else {
+            $("modeHelp").textContent =
+              "Kết nối broker test.mosquitto.org. Cần server C hoạt động để xác thực và phản hồi lệnh.";
+            setConnection(
+              connected() ? "MQTT đã kết nối" : "Đang kết nối MQTT…",
+              connected() ? "online" : "",
+            );
+            message(
+              connected()
+                ? "Broker đã kết nối. Server C vẫn cần chạy để đăng nhập."
+                : "Đang tải thư viện và kết nối broker…",
+            );
+            void startMqtt();
           }
         });
+        setConnection("Mô hình MQTT trong trình duyệt", "online");
       });
     </script>
   </body>
