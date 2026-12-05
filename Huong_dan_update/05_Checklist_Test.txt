@@ -1,0 +1,17 @@
+﻿HƯỚNG DẪN 05 — CHECKLIST TRƯỚC VÀ SAU KHI UPDATE
+
+[ ] Sao lưu index.html và server.c cũ (ngoài thư mục website).
+[ ] Kiểm tra kết nối broker và server C đang chạy.
+[ ] Login đúng bằng từng tài khoản demo hiện có.
+[ ] Login sai mật khẩu phải nhận lỗi.
+[ ] Danh sách thiết bị đúng theo UID.
+[ ] ON/OFF nhận phản hồi từ server; mất server phải báo timeout.
+[ ] Đăng xuất rồi đăng nhập tài khoản khác: không còn thiết bị của UID cũ.
+[ ] F12 > Console: không có lỗi JavaScript; Network kiểm tra kết nối WSS.
+[ ] Kiểm tra trên điện thoại và máy tính.
+[ ] Deploy đúng project / production branch; mở domain cũ và Ctrl+F5.
+[ ] Lặp lại kiểm thử trên website đã deploy.
+
+Lưu ý: các bước trên là checklist cần thực hiện, không phải kết quả test.
+Public broker có thể bị gián đoạn hoặc có bản tin giả mạo; không kiểm thử
+trên hệ thống điều khiển thiết bị thật quan trọng.

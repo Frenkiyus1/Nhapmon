@@ -1,0 +1,1054 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101e2d" />
+    <title>SmartHome · ETE9 Nhóm 13</title>
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"
+    ></script>
+    <style>
+      :root {
+        font-family:
+          Inter,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        color: #152536;
+        background: #f3f6f8;
+        line-height: 1.5;
+        --navy: #101e2d;
+        --teal: #087f75;
+        --muted: #667787;
+        --line: #dce5e9;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+        transition:
+          background 0.18s ease,
+          box-shadow 0.18s ease;
+      }
+      button:not(:disabled):hover {
+        filter: brightness(0.95);
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 3px solid #5dcfc3;
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      header {
+        background: var(--navy);
+        color: #fff;
+        min-height: 76px;
+        padding: 17px max(24px, calc((100vw - 1152px) / 2));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .mark {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        background: #1c776e;
+        color: white;
+        border-radius: 12px;
+        font-size: 25px;
+      }
+      .brand strong {
+        font-size: 20px;
+        letter-spacing: -0.5px;
+      }
+      .brand small {
+        display: block;
+        color: #adbecb;
+        font-size: 11px;
+        letter-spacing: 1.8px;
+        text-transform: uppercase;
+      }
+      .connection {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        color: #c5d1dc;
+        border: 1px solid #ffffff20;
+        border-radius: 999px;
+        padding: 8px 14px;
+        max-width: 100%;
+      }
+      .connection span {
+        overflow-wrap: anywhere;
+      }
+      .dot {
+        flex-shrink: 0;
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 100%;
+        background: #dba34a;
+        display: inline-block;
+      }
+      .dot.online {
+        background: #58d6ad;
+        box-shadow: 0 0 0 4px #58d6ad26;
+      }
+      .dot.offline {
+        background: #ef8181;
+      }
+      .shell {
+        width: 100%;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 40px 24px 28px;
+        flex: 1;
+      }
+      .login-layout {
+        min-height: calc(100svh - 188px);
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        align-items: center;
+        gap: clamp(24px, 4vw, 50px);
+      }
+      .login-layout > * {
+        min-width: 0;
+      }
+      .intro {
+        background: var(--navy);
+        color: white;
+        padding: 46px;
+        border-radius: 24px;
+        min-height: 500px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+        overflow: hidden;
+      }
+      .intro:before {
+        content: "";
+        position: absolute;
+        width: 360px;
+        height: 360px;
+        border: 1px solid #ffffff19;
+        border-radius: 50%;
+        right: -170px;
+        top: -140px;
+        box-shadow:
+          0 0 0 45px #ffffff07,
+          0 0 0 90px #ffffff06;
+        pointer-events: none;
+      }
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 750;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        color: #098578;
+      }
+      .intro .eyebrow {
+        color: #74d8cb;
+      }
+      .intro h1 {
+        font-size: clamp(34px, 5vw, 56px);
+        line-height: 1.1;
+        letter-spacing: -2px;
+        margin: 22px 0 14px;
+        max-width: 480px;
+      }
+      .intro p {
+        color: #b9cbd7;
+        max-width: 390px;
+        line-height: 1.8;
+      }
+      .intro > div {
+        position: relative;
+        z-index: 1;
+      }
+      .flow {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+        margin-top: 30px;
+        font-size: 12px;
+        color: #b9cbd7;
+      }
+      .flow span {
+        border: 1px solid #415465;
+        padding: 8px 11px;
+        border-radius: 8px;
+        color: white;
+        white-space: nowrap;
+      }
+      .panel {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 32px;
+        box-shadow: 0 10px 40px #172e4010;
+      }
+      .login-panel {
+        max-width: 460px;
+        width: 100%;
+        margin: auto;
+        padding: 36px;
+      }
+      .login-panel .muted {
+        margin-bottom: 26px;
+      }
+      .panel h2 {
+        margin: 7px 0;
+        font-size: 28px;
+        letter-spacing: -0.8px;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .login-panel label {
+        display: block;
+        font-size: 13px;
+        font-weight: 650;
+        margin: 21px 0 7px;
+      }
+      .login-panel input {
+        width: 100%;
+        padding: 13px 14px;
+        border: 1px solid #cbd9df;
+        border-radius: 9px;
+        background: #fbfcfd;
+        color: #152536;
+      }
+      .password-wrap {
+        position: relative;
+      }
+      .password-wrap input {
+        padding-right: 64px;
+      }
+      .reveal {
+        position: absolute;
+        right: 7px;
+        top: 7px;
+        border: 0;
+        background: transparent;
+        color: var(--teal);
+        padding: 7px;
+        font-size: 12px;
+        font-weight: 650;
+      }
+      .primary {
+        background: var(--teal);
+        color: white;
+        border: 0;
+        padding: 13px 18px;
+        border-radius: 9px;
+        font-weight: 700;
+      }
+      .login-panel .primary {
+        margin-top: 24px;
+        width: 100%;
+      }
+      .message {
+        font-size: 13px;
+        min-height: 21px;
+        margin: 13px 0 0;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .message.error {
+        color: #ad3535;
+      }
+      .message.success {
+        color: var(--teal);
+      }
+      .note {
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+        margin-top: 20px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .topline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .topline h1 {
+        font-size: 32px;
+        letter-spacing: -1px;
+        margin: 5px 0;
+      }
+      .outline {
+        border: 1px solid #cad7dd;
+        background: white;
+        border-radius: 9px;
+        padding: 10px 14px;
+        color: #344959;
+        font-weight: 650;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        margin: 24px 0 32px;
+      }
+      .metric {
+        padding: 20px 22px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: white;
+      }
+      .metric span {
+        font-size: 12px;
+        color: var(--muted);
+        display: block;
+      }
+      .metric strong {
+        font-size: 30px;
+        line-height: 1.3;
+        display: block;
+        margin: 6px 0 0;
+        letter-spacing: -1px;
+      }
+      .section-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .section-head h2 {
+        font-size: 20px;
+        margin: 0;
+      }
+      .device-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+        gap: 16px;
+        margin: 17px 0 30px;
+      }
+      .device {
+        background: white;
+        border: 1px solid var(--line);
+        padding: 22px;
+        border-radius: 16px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .device-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .device-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 13px;
+        background: #e7f4f1;
+        color: var(--teal);
+        display: grid;
+        place-items: center;
+        font-size: 25px;
+      }
+      .tag {
+        font-size: 11px;
+        border-radius: 30px;
+        padding: 5px 9px;
+        background: #edf0f2;
+        color: #657786;
+        font-weight: 650;
+      }
+      .tag.on {
+        background: #d9f4e8;
+        color: #087049;
+      }
+      .tag.off {
+        background: #e9edf0;
+        color: #596976;
+      }
+      .tag.pending {
+        background: #fff0d7;
+        color: #94610a;
+      }
+      .device h3 {
+        font-size: 18px;
+        margin: 15px 0 3px;
+        overflow-wrap: anywhere;
+      }
+      .device-id {
+        font-family: monospace;
+        font-size: 12px;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: auto;
+        padding-top: 20px;
+      }
+      .actions button {
+        flex: 1;
+        font-size: 13px;
+        border-radius: 8px;
+        padding: 10px;
+        font-weight: 700;
+      }
+      .on-btn {
+        border: 1px solid #087f75;
+        background: #087f75;
+        color: white;
+      }
+      .off-btn {
+        border: 1px solid #cbd8df;
+        background: #fff;
+        color: #465c6d;
+      }
+      .response {
+        font-size: 12px;
+        color: var(--muted);
+        min-height: 40px;
+        margin: 13px 0 0;
+        overflow-wrap: anywhere;
+      }
+      .log-panel {
+        padding: 22px;
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+      }
+      .logs {
+        margin: 15px 0 0;
+        padding: 0;
+        list-style: none;
+        max-height: 245px;
+        overflow: auto;
+      }
+      .logs li {
+        border-top: 1px solid #e8eef1;
+        padding: 10px 0;
+        display: flex;
+        gap: 14px;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .logs li span {
+        min-width: 0;
+      }
+      .logs time {
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+        flex-shrink: 0;
+      }
+      .logs .err {
+        color: #ad3535;
+      }
+      footer {
+        text-align: center;
+        padding: 8px 20px 24px;
+        font-size: 12px;
+        color: #778795;
+      }
+      @media (max-width: 900px) {
+        .intro {
+          padding: 30px;
+        }
+        .intro h1 {
+          font-size: 42px;
+        }
+        .login-panel {
+          padding: 28px;
+        }
+        .flow {
+          gap: 6px;
+        }
+        .flow span {
+          padding: 7px 8px;
+        }
+      }
+      @media (max-width: 760px) {
+        header {
+          padding: 16px;
+          align-items: flex-start;
+        }
+        .connection {
+          font-size: 12px;
+        }
+        .brand strong {
+          font-size: 18px;
+        }
+        .shell {
+          padding: 24px 16px;
+        }
+        .login-layout {
+          grid-template-columns: 1fr;
+          gap: 22px;
+          min-height: auto;
+        }
+        .intro {
+          min-height: 280px;
+          padding: 25px;
+        }
+        .intro h1 {
+          font-size: clamp(32px, 7vw, 44px);
+          letter-spacing: -1.2px;
+        }
+        .intro h1 {
+          margin-top: 12px;
+        }
+        .login-panel {
+          max-width: none;
+          padding: 25px;
+        }
+        .metrics {
+          gap: 8px;
+        }
+        .metric {
+          padding: 12px;
+        }
+        .metric strong {
+          font-size: 24px;
+        }
+        .topline h1 {
+          font-size: 26px;
+        }
+        .flow {
+          margin-top: 10px;
+        }
+        .logs li {
+          gap: 8px;
+        }
+      }
+      @media (max-width: 420px) {
+        .connection {
+          width: 100%;
+          border-radius: 10px;
+        }
+        .metrics {
+          grid-template-columns: 1fr;
+        }
+        .metric {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+        }
+        .metric strong {
+          margin: 0;
+        }
+        .login-panel {
+          padding: 22px;
+        }
+        .intro {
+          padding: 22px;
+        }
+        .flow {
+          font-size: 10px;
+          gap: 5px;
+        }
+        .flow span {
+          padding: 7px;
+        }
+        .topline {
+          align-items: flex-start;
+        }
+        .section-head .muted {
+          font-size: 12px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <div class="mark" aria-hidden="true">⌂</div>
+        <div><strong>SmartHome</strong><small>ETE9 · Nhóm 13</small></div>
+      </div>
+      <div class="connection" role="status">
+        <i id="dot" class="dot"></i
+        ><span id="connection">Đang kết nối MQTT…</span>
+      </div>
+    </header>
+    <main class="shell">
+      <section id="loginView" class="login-layout">
+        <div class="intro">
+          <div>
+            <div class="eyebrow">Connected living / 01</div>
+            <h1>Ngôi nhà trong tầm tay.</h1>
+            <p>
+              Quản lý thiết bị thông minh thông qua hệ thống MQTT và máy chủ xác
+              thực của Nhóm 13.
+            </p>
+          </div>
+          <div class="flow">
+            <span>Web client</span> ↔ <span>MQTT broker</span> ↔
+            <span>C server</span>
+          </div>
+        </div>
+        <div class="panel login-panel">
+          <div class="eyebrow">User access</div>
+          <h2>Đăng nhập</h2>
+          <p class="muted">
+            Nhập thông tin tài khoản để quản lý thiết bị của bạn.
+          </p>
+          <form id="loginForm">
+            <label for="uid">UID tài khoản</label
+            ><input
+              id="uid"
+              name="uid"
+              placeholder="VD: UID_01"
+              maxlength="49"
+              autocomplete="username"
+              required
+              pattern="[A-Za-z0-9_\-]{1,49}"
+            /><label for="password">Mật khẩu</label>
+            <div class="password-wrap">
+              <input
+                id="password"
+                name="password"
+                type="password"
+                maxlength="49"
+                placeholder="Nhập mật khẩu"
+                autocomplete="current-password"
+                required
+              /><button
+                type="button"
+                id="reveal"
+                class="reveal"
+                aria-controls="password"
+                aria-pressed="false"
+              >
+                Hiện
+              </button>
+            </div>
+            <button class="primary" id="loginButton" type="submit" disabled>
+              Đăng nhập
+            </button>
+            <p
+              class="message"
+              id="loginMessage"
+              role="status"
+              aria-live="polite"
+            >
+              Đang chờ kết nối tới broker…
+            </p>
+          </form>
+          <div class="note">
+            Môi trường thử nghiệm · MQTT 3.1.1 · WSS / 8081<br />Chỉ sử dụng tài
+            khoản demo, không sử dụng mật khẩu cá nhân.
+          </div>
+        </div>
+      </section>
+      <section id="dashboard" hidden>
+        <div class="topline">
+          <div>
+            <div class="eyebrow">Control center / 02</div>
+            <h1>Thiết bị của tôi</h1>
+            <div class="muted">
+              Tài khoản: <strong id="currentUid"></strong>
+            </div>
+          </div>
+          <button class="outline" id="logout">Đăng xuất</button>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <span>Tổng thiết bị</span><strong id="total">0</strong>
+          </div>
+          <div class="metric">
+            <span>Server báo ON</span><strong id="onCount">0</strong>
+          </div>
+          <div class="metric">
+            <span>Chưa xác định</span><strong id="unknownCount">0</strong>
+          </div>
+        </div>
+        <div class="section-head">
+          <h2>Danh sách thiết bị</h2>
+          <span class="muted">Phản hồi từ server C</span>
+        </div>
+        <div id="devices" class="device-grid"></div>
+        <div class="log-panel">
+          <div class="section-head">
+            <h2>Nhật ký hoạt động</h2>
+            <button class="outline" id="clearLog">Xóa nhật ký</button>
+          </div>
+          <ul id="logs" class="logs" aria-live="polite"></ul>
+        </div>
+        <p class="muted">
+          Trạng thái hiển thị là lệnh được server xác nhận, không phải dữ liệu
+          cảm biến hay xác nhận từ phần cứng.
+        </p>
+      </section>
+    </main>
+    <footer>SmartHome · ETE9 Nhóm 13 · Hệ thống thử nghiệm MQTT</footer>
+    <script>
+      "use strict";
+      window.addEventListener("DOMContentLoaded", () => {
+        const BROKER = "wss://test.mosquitto.org:8081/mqtt";
+        const BASE = "Ete9-Nhom13/smarthome";
+        const $ = (id) => document.getElementById(id);
+        const validId = (s) => /^[A-Za-z0-9_-]{1,49}$/.test(s);
+        const validPass = (s) => /^[!-~]{1,49}$/.test(s) && !s.includes(":");
+        const info = {
+          Den_Khach: ["Đèn phòng khách", "☀"],
+          Dieu_Hoa: ["Điều hòa", "❄"],
+          Quat_Tran: ["Quạt trần", "✳"],
+          Den_Ngu: ["Đèn phòng ngủ", "☾"],
+          May_Loc_Khong_Khi: ["Máy lọc không khí", "≋"],
+        };
+        let client = null,
+          pendingLogin = null,
+          session = null,
+          generation = 0;
+        const deviceMap = new Map();
+        function message(s, kind = "") {
+          $("loginMessage").textContent = s;
+          $("loginMessage").className = "message " + kind;
+        }
+        function connected() {
+          return !!client?.connected;
+        }
+        function loginEnabled() {
+          $("loginButton").disabled = !connected() || !!pendingLogin;
+          $("loginButton").textContent = pendingLogin
+            ? "Đang xác thực…"
+            : "Đăng nhập";
+        }
+        function setConnection(s, kind) {
+          $("connection").textContent = s;
+          $("dot").className = "dot " + kind;
+          loginEnabled();
+        }
+        function log(s, err = false) {
+          const li = document.createElement("li"),
+            t = document.createElement("time"),
+            span = document.createElement("span");
+          t.textContent = new Date().toLocaleTimeString("vi-VN");
+          span.textContent = s;
+          if (err) span.className = "err";
+          li.append(t, span);
+          $("logs").prepend(li);
+          while ($("logs").children.length > 60) $("logs").lastChild.remove();
+        }
+        function subscribe(topic) {
+          return new Promise((resolve, reject) => {
+            if (!connected()) return reject(Error("Chưa kết nối MQTT"));
+            client.subscribe(topic, { qos: 1 }, (err, granted) => {
+              if (err || !granted?.length || granted.some((g) => g.qos >= 128))
+                reject(err || Error("Broker từ chối subscribe"));
+              else resolve();
+            });
+          });
+        }
+        function publish(topic, text) {
+          return new Promise((resolve, reject) => {
+            if (!connected()) return reject(Error("Mất kết nối MQTT"));
+            client.publish(topic, text, { qos: 1, retain: false }, (err) =>
+              err ? reject(err) : resolve(),
+            );
+          });
+        }
+        function unsubscribe(topic) {
+          if (connected()) client.unsubscribe(topic, () => {});
+        }
+        function loginFail(s) {
+          const p = pendingLogin;
+          if (!p) return;
+          clearTimeout(p.timer);
+          pendingLogin = null;
+          unsubscribe(`${BASE}/${p.uid}/devices`);
+          message(s, "error");
+          loginEnabled();
+        }
+        function reset(reason) {
+          generation++;
+          if (pendingLogin) {
+            clearTimeout(pendingLogin.timer);
+            unsubscribe(`${BASE}/${pendingLogin.uid}/devices`);
+          }
+          if (session) {
+            unsubscribe(`${BASE}/${session.uid}/devices`);
+            unsubscribe(`${BASE}/${session.uid}/+/status`);
+          }
+          pendingLogin = null;
+          session = null;
+          for (const d of deviceMap.values()) clearTimeout(d.timer);
+          deviceMap.clear();
+          $("devices").replaceChildren();
+          $("logs").replaceChildren();
+          $("password").value = "";
+          $("dashboard").hidden = true;
+          $("loginView").hidden = false;
+          message(reason);
+          loginEnabled();
+        }
+        function metrics() {
+          const all = [...deviceMap.values()];
+          $("total").textContent = all.length;
+          $("onCount").textContent = all.filter((d) => d.state === "ON").length;
+          $("unknownCount").textContent = all.filter(
+            (d) => d.state === null,
+          ).length;
+        }
+        function render(d) {
+          d.tag.textContent = d.pending
+            ? "Đang chờ"
+            : d.state === "ON"
+              ? "Đã báo ON"
+              : d.state === "OFF"
+                ? "Đã báo OFF"
+                : "Chưa xác định";
+          d.tag.className =
+            "tag " +
+            (d.pending
+              ? "pending"
+              : d.state === "ON"
+                ? "on"
+                : d.state === "OFF"
+                  ? "off"
+                  : "");
+          d.on.disabled = d.off.disabled =
+            !connected() || !!d.pending || !session;
+          metrics();
+        }
+        function card(id) {
+          const d = { id, state: null, pending: null, timer: null };
+          const article = document.createElement("article");
+          article.className = "device";
+          article.innerHTML =
+            '<div class="device-head"><div class="device-icon" aria-hidden="true"></div><span class="tag"></span></div><h3></h3><div class="device-id"></div><div class="actions"><button type="button" class="on-btn">Bật / ON</button><button type="button" class="off-btn">Tắt / OFF</button></div><p class="response" role="status">Chưa có phản hồi từ server.</p>';
+          const [name, icon] = info[id] || [id.replaceAll("_", " "), "⌂"];
+          article.querySelector("h3").textContent = name;
+          article.querySelector(".device-icon").textContent = icon;
+          article.querySelector(".device-id").textContent = id;
+          d.tag = article.querySelector(".tag");
+          d.on = article.querySelector(".on-btn");
+          d.off = article.querySelector(".off-btn");
+          d.response = article.querySelector(".response");
+          d.on.addEventListener("click", () => control(d, "ON"));
+          d.off.addEventListener("click", () => control(d, "OFF"));
+          deviceMap.set(id, d);
+          $("devices").append(article);
+          render(d);
+        }
+        async function control(d, cmd) {
+          if (!session || !connected() || d.pending) return;
+          const s = session;
+          d.pending = cmd;
+          d.response.textContent = "Đang chờ server xác nhận…";
+          render(d);
+          log(`Gửi ${cmd} → ${d.id}`);
+          const fail = (msg) => {
+            if (session !== s || d.pending !== cmd) return;
+            clearTimeout(d.timer);
+            d.pending = null;
+            d.state = null;
+            d.response.textContent = msg;
+            log(`${d.id}: ${msg}`, true);
+            render(d);
+          };
+          d.timer = setTimeout(
+            () => fail("Server không phản hồi trong 10 giây."),
+            10000,
+          );
+          try {
+            await publish(
+              `${BASE}/${s.uid}/${d.id}/control`,
+              `${s.pass}:${cmd}`,
+            );
+          } catch (e) {
+            fail("Không gửi được lệnh: " + e.message);
+          }
+        }
+        async function handleLogin(text, p) {
+          if (pendingLogin !== p || p.processing) return;
+          if (text.startsWith("ERROR:")) {
+            loginFail(text);
+            return;
+          }
+          const ids = [...new Set(text.split(",").map((s) => s.trim()))];
+          if (!ids.length || ids.some((id) => !validId(id))) {
+            loginFail("Danh sách thiết bị không hợp lệ.");
+            return;
+          }
+          p.processing = true;
+          try {
+            await subscribe(`${BASE}/${p.uid}/+/status`);
+            if (pendingLogin !== p) {
+              if (!session || session.uid !== p.uid)
+                unsubscribe(`${BASE}/${p.uid}/+/status`);
+              return;
+            }
+            clearTimeout(p.timer);
+            pendingLogin = null;
+            session = { uid: p.uid, pass: p.pass };
+            unsubscribe(`${BASE}/${p.uid}/devices`);
+            $("password").value = "";
+            $("currentUid").textContent = p.uid;
+            $("loginView").hidden = true;
+            $("dashboard").hidden = false;
+            ids.forEach(card);
+            log("Đăng nhập thành công. Đã nhận " + ids.length + " thiết bị.");
+            loginEnabled();
+          } catch (e) {
+            loginFail("Không đăng ký được topic trạng thái: " + e.message);
+          }
+        }
+        function receive(topic, bytes, packet) {
+          if (packet?.retain) return;
+          const text = bytes.toString();
+          const p = pendingLogin;
+          if (p && topic === `${BASE}/${p.uid}/devices`) {
+            void handleLogin(text, p);
+            return;
+          }
+          if (!session) return;
+          const prefix = `${BASE}/${session.uid}/`;
+          if (!topic.startsWith(prefix) || !topic.endsWith("/status")) return;
+          const id = topic.slice(prefix.length, -7);
+          const d = deviceMap.get(id);
+          if (!d || !d.pending) return;
+          const expected = `Thiet bi ${id} da chuyen sang: ${d.pending}`;
+          if (text !== expected && !text.startsWith("ERROR:")) return;
+          clearTimeout(d.timer);
+          if (text === expected) {
+            d.state = d.pending;
+            log(`${id}: server xác nhận ${d.state}`);
+          } else {
+            d.state = null;
+            log(`${id}: ${text}`, true);
+          }
+          d.pending = null;
+          d.response.textContent = text;
+          render(d);
+        }
+        $("loginForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (pendingLogin || !connected()) return;
+          const uid = $("uid").value.trim(),
+            pass = $("password").value;
+          if (!validId(uid) || !validPass(pass)) {
+            message(
+              "UID chỉ dùng chữ, số, _ và -. Mật khẩu tối đa 49 ký tự ASCII, không có khoảng trắng hoặc dấu hai chấm.",
+              "error",
+            );
+            return;
+          }
+          const p = { uid, pass, processing: false, timer: null, generation };
+          pendingLogin = p;
+          loginEnabled();
+          message("Đang chờ xác thực từ server C…");
+          p.timer = setTimeout(
+            () =>
+              loginFail(
+                "Không nhận được phản hồi. Hãy kiểm tra server.exe đang chạy và kết nối broker.",
+              ),
+            12000,
+          );
+          try {
+            await subscribe(`${BASE}/${uid}/devices`);
+            if (pendingLogin !== p) return;
+            await publish(`${BASE}/login`, `${uid}:${pass}`);
+          } catch (e) {
+            if (pendingLogin === p) loginFail("Lỗi MQTT: " + e.message);
+          }
+        });
+        $("reveal").addEventListener("click", () => {
+          const show = $("password").type === "password";
+          $("password").type = show ? "text" : "password";
+          $("reveal").textContent = show ? "Ẩn" : "Hiện";
+          $("reveal").setAttribute("aria-pressed", String(show));
+        });
+        $("logout").addEventListener("click", () => reset("Bạn đã đăng xuất."));
+        $("clearLog").addEventListener("click", () =>
+          $("logs").replaceChildren(),
+        );
+        if (!window.mqtt) {
+          setConnection("Không tải được MQTT.js", "offline");
+          message(
+            "Không tải được thư viện MQTT.js. Kiểm tra Internet/CDN rồi tải lại trang.",
+            "error",
+          );
+          return;
+        }
+        const rand = Array.from(
+          crypto.getRandomValues(new Uint8Array(8)),
+          (n) => n.toString(16).padStart(2, "0"),
+        ).join("");
+        client = window.mqtt.connect(BROKER, {
+          clientId: "ETE9G13web_" + rand,
+          protocolVersion: 4,
+          clean: true,
+          keepalive: 20,
+          reconnectPeriod: 2500,
+          connectTimeout: 12000,
+          resubscribe: false,
+          queueQoSZero: false,
+        });
+        client.on("connect", () => {
+          setConnection("MQTT đã kết nối", "online");
+          if (!pendingLogin && !session)
+            message("Sẵn sàng đăng nhập.", "success");
+        });
+        client.on("message", receive);
+        client.on("close", () => {
+          if (session || pendingLogin)
+            reset("Mất kết nối. Vui lòng đăng nhập lại khi broker trực tuyến.");
+          setConnection("MQTT mất kết nối", "offline");
+        });
+        client.on("reconnect", () => setConnection("Đang kết nối lại…", ""));
+        client.on("error", () => {
+          if (!connected()) {
+            setConnection("Lỗi kết nối MQTT", "offline");
+            if (!pendingLogin)
+              message(
+                "Không kết nối được broker. Hệ thống sẽ tự thử lại.",
+                "error",
+              );
+          }
+        });
+      });
+    </script>
+  </body>
+</html>
