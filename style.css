@@ -590,6 +590,86 @@ footer {
 }
 
 /* MQTT learning panel */
+.sensor-shell {
+  max-width: 1200px;
+}
+.sensor-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 24px;
+  align-items: start;
+  margin: 24px 0;
+}
+.sensor-config {
+  max-width: none;
+}
+.sensor-config > .outline {
+  width: 100%;
+  margin-top: 12px;
+}
+.sample-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+.sample-inputs label {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.sample-inputs input {
+  width: 100%;
+  border: 1px solid #cbd9df;
+  border-radius: 9px;
+  padding: 12px;
+  font: inherit;
+}
+.sensor-topics {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 760px) {
+  .sensor-layout {
+    grid-template-columns: 1fr;
+  }
+  .sensor-layout > .panel {
+    padding: 22px;
+  }
+}
+.device-add {
+  grid-template-columns: minmax(0, 1fr) auto;
+  max-width: 600px;
+}
+.device-add input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #cbd9df;
+  border-radius: 9px;
+  background: #fbfcfd;
+  font: inherit;
+}
+.sensor-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 12px;
+  font-size: 13px;
+}
+.sensor-values dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.sensor-values dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+.received-at,
+.availability {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
 .login-panel select,
 .lab-toolbar select,
 .lab-experiments select {
@@ -661,10 +741,9 @@ footer {
 }
 .mqtt-route {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(65px, 0.65fr) minmax(
-      0,
-      1fr
-    ) minmax(65px, 0.65fr) minmax(0, 1fr);
+  grid-template-columns:
+    minmax(0, 1fr) minmax(65px, 0.65fr) minmax(0, 1fr)
+    minmax(65px, 0.65fr) minmax(0, 1fr);
   align-items: center;
   padding: 32px 0;
 }

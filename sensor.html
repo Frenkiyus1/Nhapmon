@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sensor máy tính · SmartHome ETE9</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./sensor.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <div class="mark" aria-hidden="true">◉</div>
+        <div>
+          <strong>Sensor máy tính</strong><small>MQTT client độc lập</small>
+        </div>
+      </div>
+      <div class="connection" role="status">
+        <i id="sensorDot" class="dot offline"></i
+        ><span id="sensorConnection">Chưa kết nối Mosquitto</span>
+      </div>
+    </header>
+    <main class="shell sensor-shell">
+      <div class="topline">
+        <div>
+          <div class="eyebrow">Computer sensor / 03</div>
+          <h1>Máy tính đóng vai thiết bị</h1>
+          <p class="muted">
+            MQTT truyền qua Mosquitto thật. Nhiệt độ, độ ẩm dưới đây là số đo
+            giả lập do bạn nhập.
+          </p>
+        </div>
+        <a class="outline" href="./index.html" target="_blank" rel="noopener"
+          >Mở web người dùng ↗</a
+        >
+      </div>
+      <div class="sensor-layout">
+        <section
+          class="panel login-panel sensor-config"
+          aria-labelledby="sensorConfigTitle"
+        >
+          <h2 id="sensorConfigTitle">Kết nối thiết bị</h2>
+          <form id="sensorForm">
+            <label for="sensorBroker">Mosquitto WebSocket URL</label
+            ><input
+              id="sensorBroker"
+              type="url"
+              placeholder="wss://mqtt.ten-mien-cua-ban:8081/mqtt"
+              required
+            />
+            <label for="sensorUsername">Tài khoản MQTT của thiết bị</label
+            ><input
+              id="sensorUsername"
+              autocomplete="username"
+              placeholder="VD: sensor01"
+              pattern="[A-Za-z0-9_\-]{1,64}"
+              required
+            />
+            <label for="sensorPassword">Mật khẩu MQTT của thiết bị</label
+            ><input
+              id="sensorPassword"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+            <label for="sensorOwner">User sở hữu thiết bị</label
+            ><input
+              id="sensorOwner"
+              placeholder="VD: UID_01"
+              pattern="[A-Za-z0-9_\-]{1,64}"
+              required
+            />
+            <label for="sensorId">ID thiết bị</label
+            ><input
+              id="sensorId"
+              value="pc_sensor_01"
+              pattern="[A-Za-z0-9_\-]{1,64}"
+              required
+            />
+            <label for="sensorPrefix">Topic gốc</label
+            ><input id="sensorPrefix" value="Ete9-Nhom13/smarthome" required />
+            <p class="muted">
+              Dùng cùng broker, topic gốc và user sở hữu như web chính. Tài
+              khoản thiết bị cần quyền đọc control và ghi
+              telemetry/status/availability cho đúng ID này.
+            </p>
+            <button id="sensorConnect" class="primary" type="submit">
+              Kết nối sensor
+            </button>
+            <p
+              id="sensorMessage"
+              class="message"
+              role="status"
+              aria-live="polite"
+            >
+              Chưa gửi bản tin nào.
+            </p>
+          </form>
+          <button id="sensorDisconnect" class="outline" type="button" disabled>
+            Ngắt kết nối
+          </button>
+        </section>
+        <section class="panel" aria-labelledby="sampleTitle">
+          <div class="section-head">
+            <h2 id="sampleTitle">Dữ liệu giả lập</h2>
+            <span id="sensorState" class="tag">Chưa kết nối</span>
+          </div>
+          <p class="muted">
+            ON: gửi số đo mỗi 3 giây. OFF: dừng gửi số đo nhưng vẫn nhận lệnh
+            MQTT. Các thao tác không điều khiển phần cứng thật.
+          </p>
+          <div class="sample-inputs">
+            <div>
+              <label for="temperature">Nhiệt độ (°C)</label
+              ><input
+                id="temperature"
+                type="number"
+                value="27.5"
+                min="-40"
+                max="100"
+                step="0.1"
+              />
+            </div>
+            <div>
+              <label for="humidity">Độ ẩm (%)</label
+              ><input
+                id="humidity"
+                type="number"
+                value="65"
+                min="0"
+                max="100"
+                step="0.1"
+              />
+            </div>
+          </div>
+          <button id="sensorSend" class="primary" type="button" disabled>
+            Gửi số đo ngay
+          </button>
+          <p class="muted" id="sensorLastSent">Chưa có số đo gửi tới broker.</p>
+          <div class="lab-packets sensor-topics">
+            <div>
+              <span class="eyebrow">Subscribe lệnh</span
+              ><code id="sensorControlTopic">—</code>
+            </div>
+            <div>
+              <span class="eyebrow">Publish số đo</span
+              ><code id="sensorTelemetryTopic">—</code>
+            </div>
+          </div>
+          <p class="muted">
+            Khi web gửi lệnh, trang này thực sự nhận qua broker rồi publish
+            status với cùng requestId. Gửi lặp một requestId không thực thi lại
+            lệnh. Giữ tab này mở; trình duyệt có thể làm chậm nhịp gửi khi tab
+            chạy nền.
+          </p>
+          <p class="muted">
+            Ngắt kết nối bằng nút sẽ publish offline trước khi đóng. Nếu mất
+            mạng/đóng tab đột ngột, Mosquitto dùng Last Will để báo offline sau
+            khi phát hiện mất kết nối.
+          </p>
+        </section>
+      </div>
+      <section class="log-panel">
+        <div class="section-head">
+          <h2>Nhật ký thiết bị</h2>
+          <button id="sensorClearLog" class="outline" type="button">
+            Xóa nhật ký
+          </button>
+        </div>
+        <ul id="sensorLogs" class="logs" aria-live="polite"></ul>
+      </section>
+    </main>
+    <footer>SmartHome · ETE9 Nhóm 13 · Thiết bị máy tính</footer>
+  </body>
+</html>
