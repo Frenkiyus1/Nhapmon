@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.wrangler/
+outside_web/.local/
+package-lock.json
+outside_web/migrations/

@@ -6,9 +6,8 @@
     <meta name="theme-color" content="#101e2d" />
     <title>SmartHome · ETE9 Nhóm 13</title>
     <link rel="stylesheet" href="./style.css" />
-    <script defer src="./config.js"></script>
     <script defer src="./client-api.js"></script>
-    <script defer src="./mqtt-lab.js"></script>
+    <script defer src="./mqtt-view.js"></script>
     <script defer src="./app.js"></script>
   </head>
   <body>
@@ -17,8 +16,7 @@
         <div class="mark" aria-hidden="true">⌂</div>
       </div>
       <div class="connection" role="status">
-        <i id="dot" class="dot"></i
-        ><span id="connection">Chưa kết nối Mosquitto</span>
+        <i id="dot" class="dot"></i><span id="connection">Chưa kết nối Mosquitto</span>
       </div>
     </header>
     <main class="shell">
@@ -28,21 +26,15 @@
             <div class="eyebrow">Connected living / 01</div>
             <h1>Ngôi nhà trong tầm tay.</h1>
             <p>
-              Khám phá cách web, broker và thiết bị trao đổi bản tin MQTT. Theo
-              dõi từng chặng truyền lệnh trong hệ thống của Nhóm 13.
+              Khám phá cách web, broker và thiết bị trao đổi bản tin MQTT. Theo dõi từng chặng
+              truyền lệnh trong hệ thống của Nhóm 13.
             </p>
-          </div>
-          <div class="flow">
-            <!--<span>Web client</span> ↔ <span>MQTT broker</span> ↔
-            <span>C server</span>-->
           </div>
         </div>
         <div class="panel login-panel">
           <div class="eyebrow">User access</div>
           <h2>Đăng nhập</h2>
-          <p class="muted">
-            Nhập thông tin tài khoản để quản lý thiết bị của bạn.
-          </p>
+          <p class="muted">Nhập thông tin tài khoản để quản lý thiết bị của bạn.</p>
           <form id="loginForm">
             <label for="uid">Tên đăng nhập</label>
             <input
@@ -74,25 +66,15 @@
               </button>
             </div>
             <p class="muted">
-              Đăng nhập để xem danh sách sensor của bạn. Chọn sensor để bắt đầu
-              nhận dữ liệu.
+              Đăng nhập để xem danh sách sensor của bạn. Chọn sensor để bắt đầu nhận dữ liệu.
             </p>
-            <button class="primary" id="loginButton" type="submit">
-              Đăng nhập
-            </button>
-            <p
-              id="loginMessage"
-              class="message"
-              role="status"
-              aria-live="polite"
-            >
+            <button class="primary" id="loginButton" type="submit">Đăng nhập</button>
+            <p id="loginMessage" class="message" role="status" aria-live="polite">
               Nhập tài khoản web để tiếp tục.
             </p>
           </form>
           <p class="muted">
-            <a href="./sensor.html" target="_blank" rel="noopener"
-              >Mở máy tính làm sensor MQTT ↗</a
-            >
+            <a href="./sensor.html" target="_blank" rel="noopener">Mở máy tính làm sensor MQTT ↗</a>
           </p>
         </div>
       </section>
@@ -101,23 +83,16 @@
           <div>
             <div class="eyebrow">Control center / 02</div>
             <h1>Thiết bị của tôi</h1>
-            <div class="muted">
-              Tài khoản: <strong id="currentUid"></strong>
-            </div>
+            <div class="muted">Tài khoản: <strong id="currentUid"></strong></div>
           </div>
           <button class="outline" id="logout">Đăng xuất</button>
         </div>
         <div class="metrics">
+          <div class="metric"><span>Tổng thiết bị</span><strong id="total">0</strong></div>
           <div class="metric">
-            <span>Tổng thiết bị</span><strong id="total">0</strong>
+            <span id="onLabel">Trạng thái ON đã nhận</span><strong id="onCount">0</strong>
           </div>
-          <div class="metric">
-            <span id="onLabel">Trạng thái ON đã nhận</span
-            ><strong id="onCount">0</strong>
-          </div>
-          <div class="metric">
-            <span>Chưa xác định</span><strong id="unknownCount">0</strong>
-          </div>
+          <div class="metric"><span>Chưa xác định</span><strong id="unknownCount">0</strong></div>
         </div>
         <section class="mqtt-lab" aria-labelledby="labTitle">
           <div class="section-head">
@@ -127,11 +102,6 @@
             </div>
             <span class="tag" id="labMode">MQTT thật · Mosquitto</span>
           </div>
-          <p class="muted" id="labDescription">
-            Sơ đồ phản ánh bản tin web thực sự gửi/nhận. Web không quan sát trực
-            tiếp các chặng bên trong broker. Sensor chủ động publish dữ liệu;
-            chỉ thiết bị hỗ trợ ON/OFF mới xử lý các lệnh này.
-          </p>
           <div class="lab-toolbar">
             <div>
               <label for="labDevice">Thiết bị</label
@@ -144,33 +114,27 @@
                 <option value="OFF">OFF — Tắt</option>
               </select>
             </div>
-            <button class="primary" id="labSend" type="button">
-              Gửi lệnh →
-            </button>
+            <button class="primary" id="labSend" type="button">Gửi lệnh →</button>
           </div>
 
           <div class="mqtt-route" aria-label="Luồng bản tin MQTT">
             <div class="mqtt-node" id="labWeb">
-              <span class="node-symbol" aria-hidden="true">▣</span
-              ><strong>Web / User</strong
+              <span class="node-symbol" aria-hidden="true">▣</span><strong>Web / User</strong
               ><small>Publish lệnh · Subscribe trạng thái</small
               ><span class="node-state" id="labWebState">Sẵn sàng</span>
             </div>
             <div class="mqtt-link" id="labLinkA">
-              <span class="link-forward">PUBLISH →</span
-              ><span class="packet forward"></span
+              <span class="link-forward">PUBLISH →</span><span class="packet forward"></span
               ><span class="packet backward"></span
               ><span class="link-backward">← PUBLISH trạng thái</span>
             </div>
             <div class="mqtt-node broker-node" id="labBroker">
-              <span class="node-symbol" aria-hidden="true">⇄</span
-              ><strong>Mosquitto broker</strong
+              <span class="node-symbol" aria-hidden="true">⇄</span><strong>Mosquitto broker</strong
               ><small>Đối chiếu topic · Chuyển bản tin</small
               ><span class="node-state" id="labBrokerState">Chờ bản tin</span>
             </div>
             <div class="mqtt-link" id="labLinkB">
-              <span class="link-forward">PUBLISH →</span
-              ><span class="packet forward"></span
+              <span class="link-forward">PUBLISH →</span><span class="packet forward"></span
               ><span class="packet backward"></span
               ><span class="link-backward">← PUBLISH trạng thái</span>
             </div>
@@ -181,38 +145,10 @@
               ><span class="node-state" id="labSensorState">Chờ lệnh</span>
             </div>
           </div>
-          <div class="lab-progress" role="status" aria-live="polite">
-            <strong id="labStep">Sẵn sàng</strong
-            ><span id="labExplanation"
-              >Bấm “Gửi lệnh” hoặc Bật / Tắt trên thẻ thiết bị bên dưới.</span
-            >
-          </div>
-          <div class="lab-packets">
-            <div>
-              <span class="eyebrow">Bản tin điều khiển</span
-              ><code id="labControlTopic">Chưa gửi lệnh</code>
-              <div>
-                Payload: <code id="labControlPayload">—</code>
-                <span class="tag">QoS 1 · retain false</span>
-              </div>
-            </div>
-            <div>
-              <span class="eyebrow">Bản tin từ sensor / thiết bị</span
-              ><code id="labStatusTopic">Chưa có phản hồi</code>
-              <div>Payload: <code id="labStatusPayload">—</code></div>
-            </div>
-          </div>
-          <ol
-            id="labTrace"
-            class="lab-trace"
-            aria-label="Các chặng truyền bản tin"
-          ></ol>
         </section>
         <div class="section-head">
           <h2>Danh sách thiết bị</h2>
-          <span class="muted" id="deviceSource"
-            >Trạng thái cuối nhận từ thiết bị</span
-          >
+          <span class="muted" id="deviceSource">Trạng thái cuối nhận từ thiết bị</span>
         </div>
         <p class="muted" id="deviceMessage" role="status">
           Danh sách sensor được lấy từ tài khoản web. Chọn sensor để theo dõi.
@@ -226,9 +162,8 @@
           <ul id="logs" class="logs" aria-live="polite"></ul>
         </div>
         <p class="muted" id="stateDisclaimer">
-          Chỉ hiển thị bản tin thực sự nhận qua Mosquitto. Hết thời gian chờ
-          không đồng nghĩa lệnh chưa thực hiện; cần kiểm tra trạng thái thực tế
-          trước khi thử lại.
+          Chỉ hiển thị bản tin thực sự nhận qua Mosquitto. Hết thời gian chờ không đồng nghĩa lệnh
+          chưa thực hiện; cần kiểm tra trạng thái thực tế trước khi thử lại.
         </p>
       </section>
     </main>

@@ -3,9 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sensor máy tính · SmartHome ETE9</title>
+    <title>Sensor · SmartHome ETE9</title>
     <link rel="stylesheet" href="./style.css" />
-    <script defer src="./config.js"></script>
     <script defer src="./client-api.js"></script>
     <script defer src="./sensor.js"></script>
   </head>
@@ -13,155 +12,69 @@
     <header>
       <div class="brand">
         <div class="mark" aria-hidden="true">◉</div>
-        <div>
-          <strong>Sensor máy tính</strong><small>MQTT client độc lập</small>
-        </div>
+        <strong>Sensor</strong>
       </div>
       <div class="connection" role="status">
-        <i id="sensorDot" class="dot offline"></i
-        ><span id="sensorConnection">Chưa kết nối Mosquitto</span>
+        <i id="sensorDot" class="dot offline"></i><span id="sensorConnection">Chưa kết nối</span>
       </div>
     </header>
     <main class="shell sensor-shell">
       <div class="topline">
-        <div>
-          <div class="eyebrow">Computer sensor / 03</div>
-          <h1>Máy tính đóng vai thiết bị</h1>
-          <p class="muted">
-            MQTT truyền qua Mosquitto thật. Nhiệt độ, độ ẩm dưới đây là số đo
-            giả lập do bạn nhập.
-          </p>
-        </div>
+        <h1>Sensor máy tính</h1>
         <a class="outline" href="./index.html" target="_blank" rel="noopener"
-          >Mở web người dùng ↗</a
+          >Mở trang điều khiển ↗</a
         >
       </div>
       <div class="sensor-layout">
-        <section
-          class="panel login-panel sensor-config"
-          aria-labelledby="sensorConfigTitle"
-        >
-          <h2 id="sensorConfigTitle">Kết nối thiết bị</h2>
+        <section class="panel sensor-config" aria-labelledby="sensorConfigTitle">
+          <h2 id="sensorConfigTitle">Kết nối</h2>
           <form id="sensorLoginForm">
-            <label for="sensorUsername">Tài khoản web</label
-            ><input
-              id="sensorUsername"
-              autocomplete="username"
-              placeholder="VD: UID_01"
-              required
-            />
-            <label for="sensorPassword">Mật khẩu web</label
-            ><input
-              id="sensorPassword"
-              type="password"
-              autocomplete="current-password"
-              required
-            />
-            <button id="sensorLogin" class="primary" type="submit">
-              Đăng nhập
-            </button>
+            <label for="sensorUsername">Tài khoản</label>
+            <input id="sensorUsername" autocomplete="username" required />
+            <label for="sensorPassword">Mật khẩu</label>
+            <input id="sensorPassword" type="password" autocomplete="current-password" required />
+            <button id="sensorLogin" class="primary" type="submit">Đăng nhập</button>
           </form>
           <div id="sensorAccount" hidden>
-            <p class="muted">
-              Tài khoản: <strong id="sensorAccountName"></strong>
-            </p>
-            <button id="sensorLogout" type="button" class="outline">
-              Đăng xuất web
-            </button>
+            <p>Tài khoản: <strong id="sensorAccountName"></strong></p>
+            <button id="sensorLogout" type="button" class="outline">Đăng xuất</button>
           </div>
           <form id="sensorForm" hidden>
-            <label for="sensorChoice">Chọn sensor máy tính đóng vai</label
-            ><select id="sensorChoice" required></select>
-            <p class="muted">
-              Danh sách lấy từ quyền tài khoản trong D1. Trang này là MQTT
-              client độc lập, gửi dữ liệu giả lập qua Mosquitto thật.
-            </p>
-            <button id="sensorConnect" class="primary" type="submit">
-              Kết nối sensor
-            </button>
+            <label for="sensorChoice">Sensor</label>
+            <select id="sensorChoice" required></select>
+            <button id="sensorConnect" class="primary" type="submit">Kết nối</button>
           </form>
-          <p
-            id="sensorMessage"
-            class="message"
-            role="status"
-            aria-live="polite"
-          >
-            Đăng nhập bằng tài khoản web để chọn sensor.
-          </p>
-          <button id="sensorDisconnect" class="outline" type="button" disabled>
-            Ngắt kết nối
-          </button>
+          <button id="sensorDisconnect" class="outline" type="button" disabled>Ngắt kết nối</button>
+          <p id="sensorMessage" class="message" role="status" aria-live="polite"></p>
         </section>
         <section class="panel" aria-labelledby="sampleTitle">
           <div class="section-head">
-            <h2 id="sampleTitle">Dữ liệu giả lập</h2>
+            <h2 id="sampleTitle">Số đo</h2>
             <span id="sensorState" class="tag">Chưa kết nối</span>
           </div>
-          <p class="muted">
-            ON: gửi số đo mỗi 3 giây. OFF: dừng gửi số đo nhưng vẫn nhận lệnh
-            MQTT. Các thao tác không điều khiển phần cứng thật.
-          </p>
           <div class="sample-inputs">
             <div>
-              <label for="temperature">Nhiệt độ (°C)</label
-              ><input
+              <label for="temperature">Nhiệt độ (°C)</label>
+              <input
                 id="temperature"
                 type="number"
                 value="27.5"
                 min="-40"
                 max="100"
                 step="0.1"
+                required
               />
             </div>
             <div>
-              <label for="humidity">Độ ẩm (%)</label
-              ><input
-                id="humidity"
-                type="number"
-                value="65"
-                min="0"
-                max="100"
-                step="0.1"
-              />
+              <label for="humidity">Độ ẩm (%)</label>
+              <input id="humidity" type="number" value="65" min="0" max="100" step="0.1" required />
             </div>
           </div>
-          <button id="sensorSend" class="primary" type="button" disabled>
-            Gửi số đo ngay
-          </button>
-          <p class="muted" id="sensorLastSent">Chưa có số đo gửi tới broker.</p>
-          <div class="lab-packets sensor-topics">
-            <div>
-              <span class="eyebrow">Subscribe lệnh</span
-              ><code id="sensorControlTopic">—</code>
-            </div>
-            <div>
-              <span class="eyebrow">Publish số đo</span
-              ><code id="sensorTelemetryTopic">—</code>
-            </div>
-          </div>
-          <p class="muted">
-            Khi web gửi lệnh, trang này thực sự nhận qua broker rồi publish
-            status với cùng requestId. Gửi lặp một requestId không thực thi lại
-            lệnh. Giữ tab này mở; trình duyệt có thể làm chậm nhịp gửi khi tab
-            chạy nền.
-          </p>
-          <p class="muted">
-            Ngắt kết nối bằng nút sẽ publish offline trước khi đóng. Nếu mất
-            mạng/đóng tab đột ngột, Mosquitto dùng Last Will để báo offline sau
-            khi phát hiện mất kết nối.
-          </p>
+          <button id="sensorSend" class="primary" type="button" disabled>Gửi số đo</button>
+          <p class="muted" id="sensorLastSent" role="status">Chưa gửi số đo</p>
         </section>
       </div>
-      <section class="log-panel">
-        <div class="section-head">
-          <h2>Nhật ký thiết bị</h2>
-          <button id="sensorClearLog" class="outline" type="button">
-            Xóa nhật ký
-          </button>
-        </div>
-        <ul id="sensorLogs" class="logs" aria-live="polite"></ul>
-      </section>
     </main>
-    <footer>SmartHome · ETE9 Nhóm 13 · Thiết bị máy tính</footer>
+    <footer>SmartHome · ETE9 Nhóm 13</footer>
   </body>
 </html>

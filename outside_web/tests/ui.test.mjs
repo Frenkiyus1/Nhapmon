@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
-import { onRequest } from "../server/api.mjs";
+import { handleApi } from "../../server/api.mjs";
 import { fixtureDb } from "./helpers/d1.mjs";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(fn, name) {
@@ -45,9 +45,7 @@ class BrokerDouble {
         });
       },
       unsubscribe(topics, cb) {
-        this.filters = this.filters.filter(
-          (topic) => ![].concat(topics).includes(topic),
-        );
+        this.filters = this.filters.filter((topic) => ![].concat(topics).includes(topic));
         queueMicrotask(() => cb?.());
       },
       publish(topic, payload, opts, cb) {
@@ -85,10 +83,10 @@ class BrokerDouble {
   }
 }
 function page(file, scripts, db, broker, cookieJar) {
-  const dom = new JSDOM(
-    readFileSync(new URL("../" + file, import.meta.url), "utf8"),
-    { url: "https://smarthome.example/" + file, runScripts: "outside-only" },
-  );
+  const dom = new JSDOM(readFileSync(new URL("../../" + file, import.meta.url), "utf8"), {
+    url: "https://smarthome.example/" + file,
+    runScripts: "outside-only",
+  });
   const w = dom.window,
     $ = (id) => w.document.getElementById(id),
     errors = [];
@@ -97,15 +95,13 @@ function page(file, scripts, db, broker, cookieJar) {
   w.AbortController = globalThis.AbortController;
   const timer = w.setTimeout.bind(w),
     interval = w.setInterval.bind(w);
-  w.setTimeout = (fn, ms, ...args) =>
-    timer(fn, ms === 10000 ? 500 : ms, ...args);
-  w.setInterval = (fn, ms, ...args) =>
-    interval(fn, ms === 3000 ? 30 : ms, ...args);
+  w.setTimeout = (fn, ms, ...args) => timer(fn, ms === 10000 ? 500 : ms, ...args);
+  w.setInterval = (fn, ms, ...args) => interval(fn, ms === 3000 ? 30 : ms, ...args);
   w.fetch = async (path, options = {}) => {
     const headers = new Headers(options.headers);
     if (cookieJar.value) headers.set("cookie", cookieJar.value);
     if (options.method === "POST") headers.set("origin", w.location.origin);
-    const response = await onRequest({
+    const response = await handleApi({
       env: { DB: db },
       request: new Request(new URL(path, w.location.href), {
         ...options,
@@ -118,29 +114,26 @@ function page(file, scripts, db, broker, cookieJar) {
   };
   w.mqtt = { connect: (...args) => broker.connect(...args) };
   for (const script of scripts)
-    w.eval(readFileSync(new URL("../" + script, import.meta.url), "utf8"));
+    w.eval(readFileSync(new URL("../../" + script, import.meta.url), "utf8"));
   return {
     dom,
     w,
     $,
     errors,
-    submit: (id) =>
-      $(id).dispatchEvent(new w.Event("submit", { cancelable: true })),
+    submit: (id) => $(id).dispatchEvent(new w.Event("submit", { cancelable: true })),
   };
 }
 test("D1 login → selected sensor SUBSCRIBE → two-client ON/OFF roundtrip", async (t) => {
   const db = await fixtureDb(),
     broker = new BrokerDouble(),
     jar = { value: "" };
-  const web = page(
-    "index.html",
-    ["config.js", "client-api.js", "mqtt-lab.js", "app.js"],
-    db,
-    broker,
-    jar,
-  );
+  const web = page("index.html", ["client-api.js", "mqtt-view.js", "app.js"], db, broker, jar);
   let sensor;
-  t.after(() => { web.dom.window.close(); sensor?.dom.window.close(); db.close(); });
+  t.after(() => {
+    web.dom.window.close();
+    sensor?.dom.window.close();
+    db.close();
+  });
   await until(() => !web.$("loginButton").disabled, "login ready");
   web.$("uid").value = "UID_01";
   web.$("password").value = "wrong";
@@ -149,44 +142,25 @@ test("D1 login → selected sensor SUBSCRIBE → two-client ON/OFF roundtrip", a
   assert.equal(web.$("dashboard").hidden, true);
   web.$("password").value = "Test-only-password!";
   web.submit("loginForm");
-  await until(() => !web.$("dashboard").hidden, "D1 login").catch(error => { error.message += ': ' + web.$('loginMessage').textContent; throw error; });
-  assert.equal(
-    broker.clients.length,
-    0,
-    "Login must not connect broker or send web password",
-  );
+  await until(() => !web.$("dashboard").hidden, "D1 login").catch((error) => {
+    error.message += ": " + web.$("loginMessage").textContent;
+    throw error;
+  });
+  assert.equal(broker.clients.length, 0, "Login must not connect broker or send web password");
   assert.equal(web.$("devices").children.length, 1);
   assert.match(web.$("devices").textContent, /sensor_A/);
   assert.doesNotMatch(web.$("devices").textContent, /sensor_B/);
   assert.equal(web.$("brokerUrl"), null);
   assert.equal(web.$("topicPrefix"), null);
-  sensor = page(
-    "sensor.html",
-    ["config.js", "client-api.js", "sensor.js"],
-    db,
-    broker,
-    jar,
-  );
-  await until(
-    () => !sensor.$("sensorForm").hidden,
-    "shared session in sensor tab",
-  );
+  sensor = page("sensor.html", ["client-api.js", "sensor.js"], db, broker, jar);
+  await until(() => !sensor.$("sensorForm").hidden, "shared session in sensor tab");
   assert.equal(sensor.$("sensorChoice").options.length, 1);
   sensor.submit("sensorForm");
-  await until(
-    () => sensor.$("sensorState").textContent === "ON",
-    "sensor client online",
-  );
-  assert.equal(
-    web.$("onCount").textContent,
-    "0",
-    "No sensor data until user subscribes",
-  );
+  await until(() => sensor.$("sensorState").textContent === "ON", "sensor client online");
+  assert.equal(web.$("onCount").textContent, "0", "No sensor data until user subscribes");
   web.$("devices").querySelector(".watch-btn").click();
   await until(
-    () =>
-      web.$("devices").textContent.includes("pc-simulator") &&
-      web.$("onCount").textContent === "1",
+    () => web.$("devices").textContent.includes("Nhiệt độ") && web.$("onCount").textContent === "1",
     "watch subscribes real topics",
   );
   assert.equal(broker.clients.length, 2);
@@ -195,15 +169,20 @@ test("D1 login → selected sensor SUBSCRIBE → two-client ON/OFF roundtrip", a
     assert.equal(client.config.password, undefined);
   }
   const viewer = broker.clients.find((client) => !client.config.will);
-  assert.deepEqual(
-    viewer.filters.map((topic) => topic.split("/").at(-1)).sort(),
-    ["availability", "status", "telemetry"],
-  );
-  assert.ok(
-    viewer.filters.every((topic) => topic.includes("/UID_01/sensor_A/")),
-  );
+  assert.deepEqual(viewer.filters.map((topic) => topic.split("/").at(-1)).sort(), [
+    "availability",
+    "status",
+    "telemetry",
+  ]);
+  assert.ok(viewer.filters.every((topic) => topic.includes("/UID_01/sensor_A/")));
   web.$("labCommand").value = "OFF";
+  web.$("labCommand").dispatchEvent(new web.w.Event("change"));
+  const controlsBefore = broker.messages.filter((message) =>
+    message.topic.endsWith("/control"),
+  ).length;
   web.$("labSend").click();
+  web.$("labSend").click();
+  web.$("devices").querySelector(".off-btn").click();
   await until(
     () =>
       sensor.$("sensorState").textContent === "OFF" &&
@@ -211,9 +190,7 @@ test("D1 login → selected sensor SUBSCRIBE → two-client ON/OFF roundtrip", a
       !web.$("devices").querySelector(".on-btn").disabled,
     "OFF correlated response",
   );
-  const tx = broker.messages.findLast((message) =>
-    message.topic.endsWith("/control"),
-  );
+  const tx = broker.messages.findLast((message) => message.topic.endsWith("/control"));
   assert.equal(tx.opts.retain, false);
   const command = JSON.parse(tx.payload);
   const status = broker.messages.findLast(
@@ -223,27 +200,47 @@ test("D1 login → selected sensor SUBSCRIBE → two-client ON/OFF roundtrip", a
   );
   assert.ok(status);
   assert.equal(JSON.parse(status.payload).state, "OFF");
-  assert.ok(
-    [...web.$("labTrace").children].some((li) =>
-      li.textContent.includes("Xác nhận lệnh"),
-    ),
+  assert.match(web.$("devices").querySelector(".response").textContent, /Sensor đã tắt/);
+  web.$("devices").querySelector(".off-btn").click();
+  assert.equal(
+    broker.messages.filter((message) => message.topic.endsWith("/control")).length,
+    controlsBefore + 1,
+    "rapid clicks and an already applied state must not resend a command",
   );
-  const samples = broker.messages.filter((message) =>
-    message.topic.endsWith("/telemetry"),
-  ).length;
+  assert.equal(web.$("labStep"), null);
+  assert.equal(web.$("labControlPayload"), null);
+  assert.equal(sensor.$("sensorLogs"), null);
+  const samples = broker.messages.filter((message) => message.topic.endsWith("/telemetry")).length;
   await sleep(80);
   assert.equal(
-    broker.messages.filter((message) => message.topic.endsWith("/telemetry"))
-      .length,
+    broker.messages.filter((message) => message.topic.endsWith("/telemetry")).length,
     samples,
   );
   web.$("labCommand").value = "ON";
+  web.$("labCommand").dispatchEvent(new web.w.Event("change"));
   web.$("labSend").click();
   await until(
-    () =>
-      sensor.$("sensorState").textContent === "ON" &&
-      web.$("onCount").textContent === "1",
+    () => sensor.$("sensorState").textContent === "ON" && web.$("onCount").textContent === "1",
     "ON",
+  );
+  const messagesBeforeIdle = broker.messages.length;
+  await sleep(3200);
+  assert.equal(
+    broker.messages.length,
+    messagesBeforeIdle,
+    "connected sensor must not publish periodically",
+  );
+  sensor.$("temperature").value = "29";
+  const samplesBeforeManual = broker.messages.filter((message) =>
+    message.topic.endsWith("/telemetry"),
+  ).length;
+  sensor.$("sensorSend").click();
+  sensor.$("sensorSend").click();
+  await until(() => web.$("devices").textContent.includes("29 °C"), "manual sample");
+  assert.equal(
+    broker.messages.filter((message) => message.topic.endsWith("/telemetry")).length,
+    samplesBeforeManual + 1,
+    "double clicking sends only one sample",
   );
   web.$("devices").querySelector(".watch-btn").click();
   await until(() => viewer.filters.length === 0, "unsubscribe");
@@ -251,10 +248,7 @@ test("D1 login → selected sensor SUBSCRIBE → two-client ON/OFF roundtrip", a
   web.$("devices").querySelector(".watch-btn").click();
   await until(() => viewer.filters.length === 3, "resubscribe");
   sensor.$("sensorDisconnect").click();
-  await until(
-    () => web.$("devices").textContent.includes("offline"),
-    "offline",
-  );
+  await until(() => web.$("devices").textContent.includes("offline"), "offline");
   assert.equal(web.$("devices").querySelector(".on-btn").disabled, true);
   web.$("logout").click();
   await until(() => web.$("dashboard").hidden, "logout");

@@ -8,9 +8,7 @@ if (
   !/^[A-Za-z0-9_-]{1,80}$/.test(sensor || "") ||
   !["control", "read"].includes(permission)
 ) {
-  console.error(
-    "Usage: node scripts/add-account.cjs UID_04 sensor_A [control|read]",
-  );
+  console.error("Usage: node outside_web/scripts/add-account.cjs UID_04 sensor_A [control|read]");
   process.exit(1);
 }
 
@@ -37,9 +35,7 @@ fs.writeFileSync(
   `Username: ${username}\nPassword: ${password}\nSensor: ${sensor}\nPermission: ${permission}\n`,
   { flag: "wx" },
 );
-console.log(`Created .local/${stem}.sql`);
-console.log(`Credentials: .local/${stem}.txt (keep private)`);
+console.log(`Created outside_web/.local/${stem}.sql`);
+console.log(`Credentials: outside_web/.local/${stem}.txt (keep private)`);
 console.log("Apply to Cloudflare D1:");
-console.log(
-  `npx.cmd wrangler d1 execute DB --remote --file=.local/${stem}.sql`,
-);
+console.log(`npx.cmd wrangler d1 execute DB --remote --file=outside_web/.local/${stem}.sql`);

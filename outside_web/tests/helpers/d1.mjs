@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { passwordHash } from "../../server/api.mjs";
+import { passwordHash } from "../../../server/api.mjs";
 export class D1SQLite {
   constructor() {
     this.sqlite = new DatabaseSync(":memory:");
@@ -42,10 +42,7 @@ export class D1SQLite {
 export async function fixtureDb() {
   const db = new D1SQLite();
   db.sqlite.exec(
-    readFileSync(
-      new URL("../../migrations/0001_schema.sql", import.meta.url),
-      "utf8",
-    ),
+    readFileSync(new URL("../../migrations/0001_schema.sql", import.meta.url), "utf8"),
   );
   const salt = "0123456789abcdef0123456789abcdef";
   const hash = await passwordHash("Test-only-password!", salt);
@@ -59,9 +56,7 @@ export async function fixtureDb() {
     db.sqlite
       .prepare("INSERT INTO sensors VALUES (?, ?, ?, ?)")
       .run(sensor, sensor, sensor, `test/project/UID_0${id}/${sensor}`);
-    db.sqlite
-      .prepare("INSERT INTO user_sensors VALUES (?, ?, 1)")
-      .run(id, sensor);
+    db.sqlite.prepare("INSERT INTO user_sensors VALUES (?, ?, 1)").run(id, sensor);
   }
   return db;
 }

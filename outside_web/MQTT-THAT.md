@@ -17,7 +17,7 @@ Trải nghiệm giống `mosquitto_sub` / `mosquitto_pub` nhưng thao tác bằn
 ## Tài khoản và phân quyền
 
 Migration có ba user UID_01, UID_02, UID_03, mỗi người lần lượt được gán Sensor A/B/C.
-Mật khẩu ngẫu nhiên chỉ bàn giao trong `.local/accounts.txt` và không đưa vào browser assets.
+Mật khẩu ngẫu nhiên chỉ bàn giao trong `outside_web/.local/accounts.txt` và không đưa vào browser assets.
 D1 lưu PBKDF2-SHA256 với salt riêng và 100.000 vòng; phiên 8 giờ dùng token ngẫu nhiên,
 database chỉ giữ hash token. Cookie HttpOnly, SameSite=Strict và Secure trên HTTPS.
 API dùng prepared statements, kiểm tra Origin cho POST và giới hạn 30 lượt login/IP/15 phút.
@@ -41,12 +41,16 @@ Không coi namespace đó là bí mật. Ví dụ `ROOT` là topic_base của Se
 | `ROOT/status`       | Sensor → web                    | `{"state":"ON","requestId":"ID-cua-lenh"}`   |
 | `ROOT/availability` | Sensor / broker Last Will → web | `online` hoặc `offline`                      |
 
-Web hiển thị temperature/humidity và các trường JSON khác được gửi tới telemetry;
-không tự tạo số đo. Các packet và thời điểm nhận có trong nhật ký và mô hình.
+Web hiển thị nhiệt độ và độ ẩm được gửi tới telemetry, không tự tạo số đo.
+Nhật ký chỉ ghi các thao tác điều khiển và lỗi; không hiển thị topic/payload.
 Sơ đồ chỉ xác nhận những gì web đã gửi/nhận; không giả vờ quan sát chặng bên trong broker.
 
 QoS 1 có thể giao bản tin lặp. PUBACK chỉ xác nhận chặng MQTT từ web tới broker.
-Firmware phải thực thi lệnh rồi gửi status **không retained**, với cả requestId và state khớp.
+Firmware phải thực thi lệnh rồi gửi status với cả requestId và state khớp.
+Web chỉ xác nhận phản hồi được nhận trực tiếp với cờ retain false, không dùng
+bản tin cũ nhận khi subscribe. Sensor máy tính lưu status bằng retain true để
+người theo dõi sau vẫn thấy trạng thái cuối; broker giao bản tin mới cho subscriber
+đang theo dõi với cờ retain false.
 Chỉ khi đó web kết thúc trạng thái chờ xác nhận. Sau 10 giây chưa khớp, web báo chưa xác nhận;
 lệnh vẫn có thể đã thực hiện nên không tự gửi lại. Control luôn dùng retain false.
 
@@ -58,14 +62,16 @@ hãy giữ giao thức trên hoặc sửa adapter cho khớp firmware.
 Mở `/sensor.html` cùng domain. Nếu đã đăng nhập ở tab web chính, trang dùng lại phiên.
 Chọn sensor trong danh sách của tài khoản rồi bấm kết nối. Trang là MQTT client riêng:
 
-- Gửi temperature/humidity nhập tay mỗi 3 giây, kèm `source: "pc-simulator"`.
-- Subscribe control; ON bắt đầu gửi số đo, OFF dừng số đo nhưng MQTT vẫn nhận lệnh.
+- Gửi temperature/humidity một lần khi kết nối, khi bật lại hoặc bấm Gửi số đo.
+- Không có vòng gửi định kỳ. Bấm Gửi số đo liên tiếp được giới hạn một lần mỗi giây.
+- Subscribe control; ON cho phép gửi số đo, OFF dừng số đo nhưng MQTT vẫn nhận lệnh.
 - Trả status với requestId; nhớ 100 requestId gần nhất trong phiên để không thực thi lặp.
-- Publish heartbeat status/availability. Last Will retained offline giúp broker báo khi mất kết nối.
+- Lưu số đo và trạng thái cuối bằng retained; availability chỉ gửi khi kết nối/ngắt.
+- Last Will retained offline giúp broker báo khi mất kết nối.
 - Ngắt bằng nút sẽ gửi offline chờ PUBACK trước khi MQTT DISCONNECT.
 
-Mỗi sensor chỉ nên có một tab thiết bị hoạt động. Giữ tab mở; trình duyệt có thể làm chậm
-timer khi chạy nền. Đổi sang ESP32 chỉ cần thiết bị dùng cùng topic và payload lấy từ database;
+Mỗi sensor chỉ nên có một tab thiết bị hoạt động. Giữ tab mở để nhận lệnh.
+Đổi sang ESP32 chỉ cần thiết bị dùng cùng topic và payload lấy từ database;
 không cần thay giao diện người dùng.
 
 Retained là dữ liệu lưu trên broker, có thể cũ. Web đánh dấu retained và thời điểm **web nhận**;
