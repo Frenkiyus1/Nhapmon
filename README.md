@@ -21,6 +21,21 @@ Mật khẩu ngẫu nhiên đã tạo nằm trong **`.local/accounts.txt`** trê
 File này không được commit hoặc đưa vào bản deploy. Migration chỉ lưu salt/hash mật khẩu.
 Ba tài khoản đã được khởi tạo trong D1 local; trên Cloudflare thật cần áp dụng migrations.
 
+## Thêm tài khoản
+
+Ví dụ tạo UID_04 và gán Sensor A có quyền điều khiển:
+
+```powershell
+node scripts/add-account.cjs UID_04 sensor_A
+```
+
+Script tạo mật khẩu ngẫu nhiên trong `.local/add-UID_04-*.txt` và file SQL
+chỉ chứa hash mật khẩu. Chạy đúng lệnh `wrangler d1 execute DB --remote --file=...`
+mà script in ra để thêm vào D1 online (dùng `--local` thay `--remote` nếu thử trên máy).
+Không cần deploy lại website. Sensor phải tồn tại; tên tài khoản không được trùng.
+Để chỉ cho xem, thêm `read`: `node scripts/add-account.cjs UID_05 sensor_B read`.
+Không commit hoặc chia sẻ file mật khẩu trong `.local/`.
+
 ## Chạy local cho người phát triển
 
 Cần Node.js 22.13 trở lên (máy hiện tại đang dùng Node 24).
