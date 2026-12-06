@@ -3,6 +3,8 @@
 // An independent MQTT device client: only measurements/actuation are simulated.
 (() => {
   const $ = (id) => document.getElementById(id);
+  const api = window.SmartHomeAPI;
+  let webUser = null;
   let client = null,
     session = null,
     generation = 0,
@@ -13,15 +15,7 @@
   let mqttLoading = null;
   const processed = new Map();
   const validId = (value) => /^[A-Za-z0-9_-]{1,64}$/.test(value);
-  const fields = [
-    "sensorBroker",
-    "sensorUsername",
-    "sensorPassword",
-    "sensorOwner",
-    "sensorId",
-    "sensorPrefix",
-    "sensorConnect",
-  ];
+  const fields = ["sensorChoice", "sensorConnect"];
   const makeId = () =>
     Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) =>
       n.toString(16).padStart(2, "0"),
@@ -98,51 +92,17 @@
       });
     return mqttLoading;
   }
-  function configuration() {
-    const url = new URL($("sensorBroker").value.trim());
-    if (
-      !["ws:", "wss:"].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.hash
-    )
+  async function configuration() {
+    if (!webUser) throw new Error("Bạn cần đăng nhập web trước.");
+    const selected = await api.sensor($("sensorChoice").value);
+    if (!selected.canControl)
       throw new Error(
-        "Nhập URL ws:// hoặc wss://, không đặt tài khoản trong URL.",
+        "Tài khoản này chỉ có quyền xem sensor, không được chạy thiết bị giả lập.",
       );
-    if (location.protocol === "https:" && url.protocol !== "wss:")
-      throw new Error("Trang HTTPS cần broker wss://.");
-    if (
-      url.hostname === "test.mosquitto.org" &&
-      ["8080", "8081"].includes(url.port)
-    )
-      throw new Error(
-        "Listener này không xác thực user. Dùng Mosquitto riêng cùng tài khoản/ACL như web chính.",
-      );
-    const username = $("sensorUsername").value.trim(),
-      owner = $("sensorOwner").value.trim(),
-      id = $("sensorId").value.trim();
-    const prefix = $("sensorPrefix")
-      .value.trim()
-      .replace(/^\/+|\/+$/g, "");
-    if (![username, owner, id].every(validId))
-      throw new Error(
-        "Tên tài khoản, user sở hữu và ID chỉ dùng chữ, số, _ hoặc -.",
-      );
-    if (!$("sensorPassword").value)
-      throw new Error("Nhập mật khẩu tài khoản MQTT của thiết bị.");
-    if (
-      !prefix ||
-      prefix.length > 200 ||
-      /[+#\u0000]/.test(prefix) ||
-      prefix.split("/").some((level) => !level.trim())
-    )
-      throw new Error("Topic gốc không hợp lệ.");
     return {
-      url: url.href,
-      username,
-      owner,
-      id,
-      root: `${prefix}/${owner}/${id}`,
+      url: selected.brokerUrl,
+      root: selected.topicBase,
+      id: selected.deviceId,
     };
   }
   function publish(kind, data, retain = false) {
@@ -243,25 +203,18 @@
   $("sensorForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (client || fields.some((id) => $(id).disabled)) return;
-    let config;
-    try {
-      config = configuration();
-    } catch (error) {
-      message(error.message, true);
-      return;
-    }
     const attempt = ++generation;
     closing = false;
     state = "ON";
     ui("connecting");
     message("Đang kết nối tài khoản thiết bị tới Mosquitto…");
     try {
+      const config = await configuration();
+      if (attempt !== generation) return;
       await loadMqtt();
       if (attempt !== generation) return;
       const c = window.mqtt.connect(config.url, {
         clientId: `ete9_sensor_${makeId()}`,
-        username: config.username,
-        password: $("sensorPassword").value,
         protocolVersion: 4,
         clean: true,
         keepalive: 20,
@@ -338,7 +291,10 @@
           );
       });
     } catch (error) {
-      if (attempt === generation) stop(error.message, true);
+      if (attempt === generation) {
+        stop(error.message, true);
+        if (error.status === 401) clearAccount();
+      }
     }
   });
   $("sensorSend").addEventListener("click", telemetry);
@@ -397,5 +353,92 @@
     clearTimeout(connectionTimer);
     client?.end(true);
   });
+  async function setAccount(user) {
+    const result = await api.sensors();
+    webUser = user;
+    $("sensorAccountName").textContent = user.username;
+    $("sensorChoice").replaceChildren();
+    for (const sensor of result.sensors.filter((sensor) => sensor.canControl)) {
+      const option = document.createElement("option");
+      option.value = sensor.id;
+      option.textContent = sensor.name;
+      $("sensorChoice").append(option);
+    }
+    $("sensorPassword").value = "";
+    $("sensorLoginForm").hidden = true;
+    $("sensorAccount").hidden = false;
+    $("sensorForm").hidden = false;
+    $("sensorConnect").disabled = !$("sensorChoice").options.length;
+    message(
+      result.sensors.length
+        ? "Chọn sensor rồi kết nối. Mật khẩu web không gửi tới Mosquitto."
+        : "Tài khoản chưa được gán sensor.",
+    );
+  }
+  function clearAccount() {
+    webUser = null;
+    $("sensorLoginForm").hidden = false;
+    $("sensorAccount").hidden = true;
+    $("sensorForm").hidden = true;
+    $("sensorPassword").value = "";
+  }
+  $("sensorLoginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("sensorLogin").disabled = true;
+    try {
+      const result = await api.login(
+        $("sensorUsername").value.trim(),
+        $("sensorPassword").value,
+      );
+      await setAccount(result.user);
+    } catch (error) {
+      clearAccount();
+      message(error.message, true);
+    } finally {
+      $("sensorLogin").disabled = false;
+    }
+  });
+  $("sensorLogout").addEventListener("click", async () => {
+    try {
+      await api.logout();
+      stop("Đã đăng xuất và ngắt sensor.");
+      clearAccount();
+    } catch (error) {
+      message("Chưa đăng xuất được: " + error.message, true);
+    }
+  });
+  let checkingAccount = false;
+  async function checkAccount() {
+    if (!webUser || checkingAccount) return;
+    checkingAccount = true;
+    try {
+      const result = await api.session();
+      if (result.user.username !== webUser?.username) {
+        stop("Tài khoản đã đổi ở tab khác.");
+        clearAccount();
+      }
+    } catch (error) {
+      if (error.status === 401) {
+        stop("Phiên web đã hết hạn. Sensor đã ngắt kết nối.", true);
+        clearAccount();
+      }
+    } finally {
+      checkingAccount = false;
+    }
+  }
+  setInterval(checkAccount, 60000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void checkAccount();
+  });
   ui("idle");
+  $("sensorLogin").disabled = true;
+  api
+    .session()
+    .then((result) => setAccount(result.user))
+    .catch((error) => {
+      if (error.status !== 401) message(error.message, true);
+    })
+    .finally(() => {
+      $("sensorLogin").disabled = false;
+    });
 })();

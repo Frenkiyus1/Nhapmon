@@ -1,125 +1,92 @@
-# Web và sensor thật qua Mosquitto
+# Tài khoản web trong D1, bản tin MQTT qua Mosquitto
 
-Web chính chỉ dùng MQTT thật; đã bỏ broker mô phỏng và hai tài khoản hardcode.
-Có thêm `sensor.html`: một MQTT client độc lập chạy trên máy tính, gửi số đo giả lập qua broker thật.
-`server.c` / `user.c` cũ được giữ làm tham khảo, không tham gia luồng mới.
+## Luồng sử dụng
 
-## Kiến trúc
+1. Người dùng nhập username/password **của web**.
+2. Pages Function kiểm tra mật khẩu với hash trong D1. Thành công thì tạo phiên cookie HttpOnly.
+3. Web lấy danh sách sensor được gán trong `user_sensors`, chưa kết nối MQTT lúc đăng nhập.
+4. Bấm **Theo dõi sensor** hoặc chọn sensor ở danh sách: API kiểm tra quyền, trả topic đúng sensor.
+5. MQTT.js kết nối `wss://test.mosquitto.org:8081/mqtt` không mang username/password web,
+   rồi SUBSCRIBE ba topic `telemetry`, `status`, `availability` của sensor đã chọn.
+6. Người dùng bấm ON/OFF: web tự PUBLISH lệnh. Sensor nhận qua broker, trả status để web cập nhật.
+7. Bấm ngừng theo dõi: web gửi UNSUBSCRIBE. Đăng xuất sẽ hủy phiên trong D1 và đóng client MQTT.
 
-```text
-Web (MQTT.js / WebSocket) ⇄ Mosquitto ⇄ Firmware sensor (MQTT TCP hoặc TLS)
-```
+SUBSCRIBE là một loại gói tin của giao thức MQTT, không phải payload publish lên một topic tên `sub`.
+Trải nghiệm giống `mosquitto_sub` / `mosquitto_pub` nhưng thao tác bằng nút và form.
 
-Mosquitto phải đang chạy trên máy tính/server và có listener WebSocket cho web.
-Có thể cài broker chạy dạng service để không phải mở terminal mỗi lần sử dụng.
-Trang HTTPS cần endpoint WSS có chứng chỉ được trình duyệt tin cậy.
-Không nhập URL `tcp://...:1883` vào web: đó là giao thức cho client TCP như firmware.
+## Tài khoản và phân quyền
 
-Web nhập URL broker, username/password MQTT và topic gốc. Mosquitto cần bật xác thực
-và ACL; trình duyệt không tự tạo user. Không có tài khoản mặc định `UID_01/123456`.
-Username theo quy ước của web chỉ dùng chữ, số, `_`, `-`.
-Không lưu mật khẩu vào localStorage hay đưa vào payload MQTT; MQTT.js vẫn giữ
-credentials trong bộ nhớ trong thời gian kết nối. Dùng TLS cho kết nối mang tài khoản.
+Migration có ba user UID_01, UID_02, UID_03, mỗi người lần lượt được gán Sensor A/B/C.
+Mật khẩu ngẫu nhiên chỉ bàn giao trong `.local/accounts.txt` và không đưa vào browser assets.
+D1 lưu PBKDF2-SHA256 với salt riêng và 100.000 vòng; phiên 8 giờ dùng token ngẫu nhiên,
+database chỉ giữ hash token. Cookie HttpOnly, SameSite=Strict và Secure trên HTTPS.
+API dùng prepared statements, kiểm tra Origin cho POST và giới hạn 30 lượt login/IP/15 phút.
+Các tab cùng domain dùng chung phiên đăng nhập. Kiểm tra phiên định kỳ/đổi tab sẽ dừng
+client nếu đăng xuất/hết hạn/đổi tài khoản; đây không phải cơ chế chặn MQTT phía broker.
 
-Địa chỉ broker và firmware thực tế chưa được cung cấp. Quy ước bên dưới là **đề xuất
-để hai phía cùng triển khai**, chưa khẳng định khớp firmware sẵn có.
+Database gồm `users`, `sessions`, `sensors`, `user_sensors`, `login_windows`.
+Có thể gán thêm một sensor cho user bằng hàng trong `user_sensors`. `can_control=0` là chỉ xem.
+Endpoint lấy topic luôn kiểm tra user được gán sensor; web không cho nhập tùy ý topic khác.
 
-## Dùng máy tính làm sensor trước khi có phần cứng
+## Topic và giao thức thiết bị
 
-1. Mở `index.html` trong tab người dùng, đăng nhập bằng tài khoản MQTT của user.
-2. Mở `sensor.html` trong tab khác hoặc máy tính khác. Có thể bấm liên kết ngay dưới form đăng nhập web chính.
-3. Nhập cùng broker và topic gốc. Nhập tài khoản MQTT **của thiết bị** cùng mật khẩu.
-   Ô “User sở hữu” phải trùng user ở tab chính. Chọn ID thiết bị khớp ACL; chẳng hạn
-   `pc_sensor_01`. Không cần chạy server C hoặc chương trình sensor trong terminal.
-4. Sensor gửi temperature/humidity giả lập mỗi 3 giây và heartbeat status/availability.
-   Thay đổi hai ô số đo để thử. Broker Mosquitto vẫn phải chạy thật.
-5. Bấm OFF trên web chính: sensor nhận lệnh qua Mosquitto, dừng gửi số đo, trả status
-   cùng requestId. Bấm ON để tiếp tục. Kết nối MQTT vẫn giữ khi OFF để nhận lệnh mới.
-6. Ngắt bằng nút: sensor gửi offline chờ PUBACK rồi DISCONNECT. Mất mạng/đóng tab đột ngột
-   sẽ đóng kết nối mà không gửi MQTT DISCONNECT, để Mosquitto xử lý Last Will offline.
+Topic gốc từng sensor nằm trong `sensors.topic_base`, được tạo với namespace ngẫu nhiên
+của dự án để tránh trùng nhóm khác. Lấy giá trị thật từ D1 hoặc nhật ký sau khi bấm theo dõi.
+Không coi namespace đó là bí mật. Ví dụ `ROOT` là topic_base của Sensor A:
 
-Số đo và hành động trong tab sensor là **giả lập**; hai client thực sự trao đổi MQTT
-qua broker. Giữ tab mở; bộ đếm của trình duyệt có thể chậm khi tab chạy nền.
-Mỗi ID thiết bị chỉ nên có một tab sensor hoạt động để tránh hai client cùng phản hồi.
-Sensor nhớ 100 requestId gần nhất trong phiên để không thực hiện lặp. Khi đã có sensor
-thật, thay tab này bằng firmware giữ nguyên giao thức; không cần đổi web chính.
+| Topic               | Bên gửi → bên nhận              | Payload ví dụ                                |
+| ------------------- | ------------------------------- | -------------------------------------------- |
+| `ROOT/telemetry`    | Sensor → web                    | `{"temperature":27.5,"humidity":65}`         |
+| `ROOT/control`      | Web → sensor                    | `{"command":"ON","requestId":"ID-cua-lenh"}` |
+| `ROOT/status`       | Sensor → web                    | `{"state":"ON","requestId":"ID-cua-lenh"}`   |
+| `ROOT/availability` | Sensor / broker Last Will → web | `online` hoặc `offline`                      |
 
-ACL bên dưới dùng ID `esp32_01` làm ví dụ. Để chạy với `pc_sensor_01`, thay cả bốn
-topic trong nhóm quyền của `sensor01` bằng đúng ID `pc_sensor_01` (hoặc nhập ID
-`esp32_01` vào tab sensor để dùng nguyên ví dụ).
+Web hiển thị temperature/humidity và các trường JSON khác được gửi tới telemetry;
+không tự tạo số đo. Các packet và thời điểm nhận có trong nhật ký và mô hình.
+Sơ đồ chỉ xác nhận những gì web đã gửi/nhận; không giả vờ quan sát chặng bên trong broker.
 
-## Quy ước topic và dữ liệu
+QoS 1 có thể giao bản tin lặp. PUBACK chỉ xác nhận chặng MQTT từ web tới broker.
+Firmware phải thực thi lệnh rồi gửi status **không retained**, với cả requestId và state khớp.
+Chỉ khi đó web kết thúc trạng thái chờ xác nhận. Sau 10 giây chưa khớp, web báo chưa xác nhận;
+lệnh vẫn có thể đã thực hiện nên không tự gửi lại. Control luôn dùng retain false.
 
-Ví dụ topic gốc `Ete9-Nhom13/smarthome`, user `UID_01`, thiết bị `esp32_01`.
-User trong đường dẫn là chủ thiết bị, không nhất thiết trùng username MQTT của sensor.
-Sensor nên có credentials riêng, với ACL cho đúng các topic của thiết bị đó.
+Sensor chỉ đo nhiệt độ/độ ẩm không bắt buộc hỗ trợ ON/OFF; khi dùng phần cứng thật,
+hãy giữ giao thức trên hoặc sửa adapter cho khớp firmware.
 
-| Topic                                                | Bên gửi → bên nhận         | Payload                                                       |
-| ---------------------------------------------------- | -------------------------- | ------------------------------------------------------------- |
-| `Ete9-Nhom13/smarthome/UID_01/esp32_01/telemetry`    | Sensor → Web               | `{"temperature":27.5,"humidity":65}`                          |
-| `Ete9-Nhom13/smarthome/UID_01/esp32_01/control`      | Web → firmware điều khiển  | `{"command":"ON","requestId":"UUID-cua-lenh"}`                |
-| `Ete9-Nhom13/smarthome/UID_01/esp32_01/status`       | Firmware → Web             | `{"state":"ON","requestId":"UUID-cua-lenh"}`                  |
-| `Ete9-Nhom13/smarthome/UID_01/esp32_01/availability` | Firmware / Last Will → Web | `online` hoặc `offline` (cũng nhận JSON `{"state":"online"}`) |
+## Dùng máy tính làm sensor
 
-Web subscribe `+/status`, `+/telemetry`, `+/availability` trong namespace của user,
-QoS 1, clean session. Thiết bị chỉ xuất hiện sau bản tin hợp lệ hoặc khi người dùng
-thêm ID để theo dõi. Không có số liệu hoặc trạng thái ON/OFF tự sinh.
+Mở `/sensor.html` cùng domain. Nếu đã đăng nhập ở tab web chính, trang dùng lại phiên.
+Chọn sensor trong danh sách của tài khoản rồi bấm kết nối. Trang là MQTT client riêng:
 
-Sensor chỉ đo nhiệt độ/độ ẩm không bắt buộc phải nhận ON/OFF. Chỉ gửi lệnh này khi
-firmware có triển khai chức năng điều khiển hoặc bật/tắt việc đo.
+- Gửi temperature/humidity nhập tay mỗi 3 giây, kèm `source: "pc-simulator"`.
+- Subscribe control; ON bắt đầu gửi số đo, OFF dừng số đo nhưng MQTT vẫn nhận lệnh.
+- Trả status với requestId; nhớ 100 requestId gần nhất trong phiên để không thực thi lặp.
+- Publish heartbeat status/availability. Last Will retained offline giúp broker báo khi mất kết nối.
+- Ngắt bằng nút sẽ gửi offline chờ PUBACK trước khi MQTT DISCONNECT.
 
-### Quy trình một lệnh
+Mỗi sensor chỉ nên có một tab thiết bị hoạt động. Giữ tab mở; trình duyệt có thể làm chậm
+timer khi chạy nền. Đổi sang ESP32 chỉ cần thiết bị dùng cùng topic và payload lấy từ database;
+không cần thay giao diện người dùng.
 
-1. Web publish control bằng QoS 1, **retain false**, requestId mới.
-2. PUBACK xác nhận broker nhận bản tin, không xác nhận thiết bị đã thực hiện.
-3. Firmware nhận và kiểm tra command/requestId, thực thi rồi publish status cùng
-   requestId. Phản hồi dùng **retain false** để web phân biệt với giá trị lưu cũ.
-4. Web chỉ hoàn tất lệnh đang chờ khi status không retained có cả requestId và state khớp.
-5. Sau 10 giây chưa khớp, web báo chưa xác nhận. Lệnh vẫn có thể đã thực hiện;
-   không tự động gửi lại. Firmware cần chống xử lý lặp requestId vì QoS 1 có thể lặp bản tin.
+Retained là dữ liệu lưu trên broker, có thể cũ. Web đánh dấu retained và thời điểm **web nhận**;
+không xem đó là thời điểm sensor đo, cũng không tự suy luận online chỉ vì có dữ liệu cũ.
 
-Telemetry có thể retained để người mở web thấy giá trị gần nhất. Web đánh dấu retained
-và thời gian **web nhận**, không coi đó là thời gian sensor đo. Có dữ liệu cũ không
-chứng minh thiết bị đang online. Sensor có thể publish online khi kết nối và cấu hình
-Last Will retained offline trên availability. Firmware nên gửi heartbeat định kỳ;
-web hiện chỉ hiển thị availability cuối nhận, không tự suy luận online từ thời gian.
+## Giới hạn cần hiểu đúng
 
-## Ví dụ ACL giới hạn quyền
+D1 kiểm soát đăng nhập, danh sách sensor và API của web. Listener công cộng 8081 của
+`test.mosquitto.org` không xác thực và không dùng quyền D1. Người biết topic vẫn có thể
+subscribe/publish từ client khác; trạng thái có thể bị giả mạo ngoài web.
+Không gửi mật khẩu, thông tin riêng hoặc lệnh cho thiết bị quan trọng qua broker này.
+Nếu cần bảo vệ MQTT thực sự, chuyển sang Mosquitto riêng có xác thực và ACL, hoặc broker
+hỗ trợ quyền truy cập theo token. Việc đó độc lập với thiết kế giao diện/D1 hiện tại.
 
-Đây là ví dụ cho `acl_file` trên Mosquitto riêng, không tự cấp quyền trên broker.
-Cần tạo hai tài khoản riêng trong password_file: `UID_01` cho web và `sensor01` cho firmware.
-Broker phải tắt anonymous và cấu hình listener TLS/WSS phù hợp; đường dẫn file và
-chứng chỉ phụ thuộc nơi bạn cài Mosquitto.
-
-```conf
-user UID_01
-topic read Ete9-Nhom13/smarthome/UID_01/+/telemetry
-topic read Ete9-Nhom13/smarthome/UID_01/+/status
-topic read Ete9-Nhom13/smarthome/UID_01/+/availability
-topic write Ete9-Nhom13/smarthome/UID_01/+/control
-
-user sensor01
-topic read Ete9-Nhom13/smarthome/UID_01/esp32_01/control
-topic write Ete9-Nhom13/smarthome/UID_01/esp32_01/telemetry
-topic write Ete9-Nhom13/smarthome/UID_01/esp32_01/status
-topic write Ete9-Nhom13/smarthome/UID_01/esp32_01/availability
-```
-
-`test.mosquitto.org:8081` là listener WSS không xác thực: không dùng nó để chứng minh
-user thật được xác thực. Broker công cộng không phải nơi tạo tài khoản riêng cho nhóm.
-
-## Kiểm tra với phần cứng
-
-- Mở web bằng localhost/hosting hoặc mở trực tiếp index.html; cần Internet tải MQTT.js.
-- Nhập endpoint WebSocket và tài khoản của broker thật. Dashboard chỉ mở khi kết nối
-  và subscribe thành công; không cần chạy server C.
-- Cho firmware gửi telemetry vào đúng topic, kiểm tra số đo và nhật ký RX trên web.
-- Nếu có actuator, gửi ON/OFF, đối chiếu log firmware, requestId, status và phần cứng.
-- Tắt nguồn thiết bị để kiểm tra Last Will; ngắt broker để kiểm tra mất kết nối.
-- Kiểm tra user khác không có quyền đọc/ghi namespace này bằng ACL trên broker.
+Mosquitto công cộng có thể khởi động lại hoặc gián đoạn; web báo lỗi và cho bấm theo dõi lại.
+Chưa tự reconnect hoặc lưu bản tin offline. D1 không phải broker MQTT và không lưu số đo lịch sử ở bản hiện tại.
 
 ## Tài liệu chính thức
 
-- [Mosquitto: listeners, WebSocket, password_file và ACL](https://mosquitto.org/man/mosquitto-conf-5.html)
-- [Các listener và giới hạn của test.mosquitto.org](https://test.mosquitto.org/)
-- [MQTT.js: MQTT client cho trình duyệt](https://github.com/mqttjs/MQTT.js)
+- [Cloudflare Pages Functions và D1 binding](https://developers.cloudflare.com/pages/functions/bindings/)
+- [D1 prepared statements](https://developers.cloudflare.com/d1/worker-api/prepared-statements/)
+- [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
+- [Mosquitto public listeners và giới hạn](https://test.mosquitto.org/)
+- [MQTT.js](https://github.com/mqttjs/MQTT.js)

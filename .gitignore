@@ -66,3 +66,11 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Cloudflare app build, local database and private account handoff
+node_modules/
+dist/
+.wrangler/
+.local/
+.env
+.dev.vars

@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Sensor máy tính · SmartHome ETE9</title>
     <link rel="stylesheet" href="./style.css" />
+    <script defer src="./config.js"></script>
+    <script defer src="./client-api.js"></script>
     <script defer src="./sensor.js"></script>
   </head>
   <body>
@@ -40,62 +42,52 @@
           aria-labelledby="sensorConfigTitle"
         >
           <h2 id="sensorConfigTitle">Kết nối thiết bị</h2>
-          <form id="sensorForm">
-            <label for="sensorBroker">Mosquitto WebSocket URL</label
-            ><input
-              id="sensorBroker"
-              type="url"
-              placeholder="wss://mqtt.ten-mien-cua-ban:8081/mqtt"
-              required
-            />
-            <label for="sensorUsername">Tài khoản MQTT của thiết bị</label
+          <form id="sensorLoginForm">
+            <label for="sensorUsername">Tài khoản web</label
             ><input
               id="sensorUsername"
               autocomplete="username"
-              placeholder="VD: sensor01"
-              pattern="[A-Za-z0-9_\-]{1,64}"
+              placeholder="VD: UID_01"
               required
             />
-            <label for="sensorPassword">Mật khẩu MQTT của thiết bị</label
+            <label for="sensorPassword">Mật khẩu web</label
             ><input
               id="sensorPassword"
               type="password"
               autocomplete="current-password"
               required
             />
-            <label for="sensorOwner">User sở hữu thiết bị</label
-            ><input
-              id="sensorOwner"
-              placeholder="VD: UID_01"
-              pattern="[A-Za-z0-9_\-]{1,64}"
-              required
-            />
-            <label for="sensorId">ID thiết bị</label
-            ><input
-              id="sensorId"
-              value="pc_sensor_01"
-              pattern="[A-Za-z0-9_\-]{1,64}"
-              required
-            />
-            <label for="sensorPrefix">Topic gốc</label
-            ><input id="sensorPrefix" value="Ete9-Nhom13/smarthome" required />
+            <button id="sensorLogin" class="primary" type="submit">
+              Đăng nhập
+            </button>
+          </form>
+          <div id="sensorAccount" hidden>
             <p class="muted">
-              Dùng cùng broker, topic gốc và user sở hữu như web chính. Tài
-              khoản thiết bị cần quyền đọc control và ghi
-              telemetry/status/availability cho đúng ID này.
+              Tài khoản: <strong id="sensorAccountName"></strong>
+            </p>
+            <button id="sensorLogout" type="button" class="outline">
+              Đăng xuất web
+            </button>
+          </div>
+          <form id="sensorForm" hidden>
+            <label for="sensorChoice">Chọn sensor máy tính đóng vai</label
+            ><select id="sensorChoice" required></select>
+            <p class="muted">
+              Danh sách lấy từ quyền tài khoản trong D1. Trang này là MQTT
+              client độc lập, gửi dữ liệu giả lập qua Mosquitto thật.
             </p>
             <button id="sensorConnect" class="primary" type="submit">
               Kết nối sensor
             </button>
-            <p
-              id="sensorMessage"
-              class="message"
-              role="status"
-              aria-live="polite"
-            >
-              Chưa gửi bản tin nào.
-            </p>
           </form>
+          <p
+            id="sensorMessage"
+            class="message"
+            role="status"
+            aria-live="polite"
+          >
+            Đăng nhập bằng tài khoản web để chọn sensor.
+          </p>
           <button id="sensorDisconnect" class="outline" type="button" disabled>
             Ngắt kết nối
           </button>

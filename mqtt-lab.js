@@ -35,7 +35,7 @@ window.MqttLearningLab = class MqttLearningLab {
       this.$("labSubscriptions").append(li);
     }
     const li = document.createElement("li");
-    li.textContent = `Firmware thiết bị điều khiển cần subscribe: ${root}/<deviceId>/control (web không kiểm tra trực tiếp subscription phía thiết bị).`;
+    li.textContent = `Thiết bị cần subscribe: ${root}/control (web không quan sát trực tiếp subscription phía thiết bị).`;
     this.$("labSubscriptions").append(li);
   }
   highlight(node, link, direction) {

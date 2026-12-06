@@ -6,6 +6,8 @@
     <meta name="theme-color" content="#101e2d" />
     <title>SmartHome · ETE9 Nhóm 13</title>
     <link rel="stylesheet" href="./style.css" />
+    <script defer src="./config.js"></script>
+    <script defer src="./client-api.js"></script>
     <script defer src="./mqtt-lab.js"></script>
     <script defer src="./app.js"></script>
   </head>
@@ -42,18 +44,7 @@
             Nhập thông tin tài khoản để quản lý thiết bị của bạn.
           </p>
           <form id="loginForm">
-            <label for="brokerUrl">Mosquitto WebSocket URL</label>
-            <input
-              id="brokerUrl"
-              type="url"
-              placeholder="wss://mqtt.ten-mien-cua-ban:8081/mqtt"
-              required
-            />
-            <p class="muted" id="modeHelp">
-              Nhập địa chỉ broker của bạn. Trình duyệt kết nối bằng ws:// hoặc
-              wss://; sensor có thể dùng MQTT TCP trên cùng broker.
-            </p>
-            <label for="uid">Tên đăng nhập MQTT</label>
+            <label for="uid">Tên đăng nhập</label>
             <input
               id="uid"
               name="uid"
@@ -63,7 +54,7 @@
               pattern="[A-Za-z0-9_\-]{1,49}"
               required
             />
-            <label for="password">Mật khẩu MQTT</label>
+            <label for="password">Mật khẩu</label>
             <div class="password-wrap">
               <input
                 id="password"
@@ -82,14 +73,12 @@
                 Hiện
               </button>
             </div>
-            <label for="topicPrefix">Topic gốc của hệ thống</label>
-            <input id="topicPrefix" value="Ete9-Nhom13/smarthome" required />
             <p class="muted">
-              Mosquitto kiểm tra tài khoản và quyền truy cập topic. Web không có
-              tài khoản mặc định. Cần cấu hình password_file và ACL trên broker.
+              Đăng nhập để xem danh sách sensor của bạn. Chọn sensor để bắt đầu
+              nhận dữ liệu.
             </p>
             <button class="primary" id="loginButton" type="submit">
-              Kết nối Mosquitto
+              Đăng nhập
             </button>
             <p
               id="loginMessage"
@@ -97,8 +86,7 @@
               role="status"
               aria-live="polite"
             >
-              Chưa kết nối broker. Thông tin đăng nhập chỉ được giữ trong phiên
-              kết nối.
+              Nhập tài khoản web để tiếp tục.
             </p>
           </form>
           <p class="muted">
@@ -254,11 +242,12 @@
                 </p>
               </article>
               <article>
-                <h3>User thật</h3>
+                <h3>Đăng nhập web và MQTT</h3>
                 <p>
-                  Broker xác thực username/password và giới hạn topic bằng ACL.
-                  User và sensor có tài khoản MQTT riêng. Các tài khoản demo
-                  trong server.c cũ không phải tài khoản của Mosquitto.
+                  Cloudflare D1 quản lý tài khoản web và danh sách sensor. MQTT
+                  tới Mosquitto công cộng không mang mật khẩu web. Quyền trong
+                  D1 kiểm soát ứng dụng, không bảo vệ dữ liệu công khai trên
+                  broker.
                 </p>
               </article>
               <article>
@@ -293,21 +282,8 @@
             >Trạng thái cuối nhận từ thiết bị</span
           >
         </div>
-        <form id="addDeviceForm" class="lab-toolbar device-add">
-          <div>
-            <label for="deviceId">ID thiết bị cần theo dõi / gửi lệnh</label
-            ><input
-              id="deviceId"
-              placeholder="VD: esp32_01"
-              pattern="[A-Za-z0-9_\-]{1,64}"
-              required
-            />
-          </div>
-          <button type="submit" class="outline">Theo dõi thiết bị</button>
-        </form>
         <p class="muted" id="deviceMessage" role="status">
-          Chưa có dữ liệu sensor. Thiết bị sẽ tự xuất hiện khi có bản tin hợp lệ
-          trên topic của tài khoản.
+          Danh sách sensor được lấy từ tài khoản web. Chọn sensor để theo dõi.
         </p>
         <div id="devices" class="device-grid"></div>
         <div class="log-panel">

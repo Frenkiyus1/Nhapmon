@@ -1,41 +1,76 @@
-﻿# SmartHome ETE9 — Nhóm 13
+# SmartHome ETE9 — Nhóm 13
 
-Web MQTT dành cho user và sensor thật qua Mosquitto.
+Cloudflare Pages + Functions + D1 quản lý tài khoản và quyền xem sensor.
+Người dùng đăng nhập, chọn sensor, web tự SUBSCRIBE/PUBLISH tới Mosquitto bằng MQTT.js.
+Không cần người dùng gõ lệnh terminal.
 
-## Mở web
-
-Mở trực tiếp index.html, dùng VS Code Live Server hoặc localhost:
-
-```powershell
-python -m http.server 8000 --bind 127.0.0.1
+```text
+Đăng nhập web → Pages Functions → D1 (users, sessions, sensors, user_sensors)
+Chọn sensor → Web MQTT client ⇄ test.mosquitto.org ⇄ sensor / sensor.html
 ```
 
-Mở http://localhost:8000. Không cần chạy server.c cho kiến trúc hiện tại.
-Mosquitto vẫn phải chạy trên máy tính/server; có thể cài dạng service để không
-phải mở terminal mỗi lần. Sensor chạy firmware MQTT riêng.
+## Ba tài khoản ban đầu
 
-Khi chưa có phần cứng, mở **sensor.html** trong tab khác để máy tính làm sensor.
-Trang này gửi số đo giả lập và nhận lệnh ON/OFF qua Mosquitto thật; không cần chạy
-chương trình sensor bằng terminal. Cách nhập tài khoản và topic có trong MQTT-THAT.md.
+| Tài khoản | Sensor được gán |
+| --------- | --------------- |
+| UID_01    | Sensor A        |
+| UID_02    | Sensor B        |
+| UID_03    | Sensor C        |
 
-## Kết nối
+Mật khẩu ngẫu nhiên đã tạo nằm trong **`.local/accounts.txt`** trên máy này.
+File này không được commit hoặc đưa vào bản deploy. Migration chỉ lưu salt/hash mật khẩu.
+Ba tài khoản đã được khởi tạo trong D1 local; trên Cloudflare thật cần áp dụng migrations.
 
-Nhập URL WebSocket của Mosquitto, username/password MQTT và topic gốc.
-Tài khoản phải được tạo trên broker cùng ACL phù hợp. Web không có user mặc định.
-Hai tài khoản trong server.c cũ không tự trở thành tài khoản của Mosquitto.
-Web không tự sinh dữ liệu hoặc phản hồi thay sensor.
+## Chạy local cho người phát triển
 
-Xem [MQTT-THAT.md](MQTT-THAT.md) để thiết lập topic, payload, xác nhận lệnh,
-quyền user/sensor và kiểm tra với phần cứng. Quy ước firmware hiện là đề xuất;
-cần đối chiếu với sensor thực tế trước khi chạy.
+Cần Node.js 22.13 trở lên (máy hiện tại đang dùng Node 24).
 
-## File giao diện
+```powershell
+npm install
+npm run db:local
+npm run dev
+```
 
-- index.html: bố cục.
-- style.css: CSS.
-- app.js: kết nối MQTT thật, nhận telemetry và điều khiển.
-- mqtt-lab.js: sơ đồ cập nhật theo bản tin thực sự gửi/nhận.
-- sensor.html / sensor.js: thiết bị MQTT độc lập trên máy tính, với số đo giả lập.
-- server.c / user.c: chương trình cũ, giữ tham khảo; web mới không gọi chúng.
+Mở **http://localhost:8788**; mở **http://localhost:8788/sensor.html** trong tab khác.
+Sau khi đăng nhập, tab sensor tự dùng phiên web và cho chọn sensor được gán để giả lập.
+Số đo temperature/humidity là giả lập; trao đổi MQTT qua Mosquitto là thật.
 
-MQTT.js được tải từ CDN khi kết nối. Cần Internet hoặc cung cấp thư viện cục bộ.
+Không dùng `python -m http.server` hoặc mở file trực tiếp cho bản này: cần API và D1.
+Không phải nhập URL broker/topic trên form; topic sensor được lấy từ database.
+
+## Triển khai Cloudflare Pages + D1
+
+Đây là thao tác một lần của người quản lý web; người dùng cuối chỉ truy cập và bấm nút.
+
+1. Đăng nhập Cloudflare: `npx wrangler login`.
+2. Tạo D1: `npx wrangler d1 create ete9-smarthome-db`.
+3. Điền `database_id` thực vào `wrangler.jsonc` (thay UUID toàn số 0).
+4. Chạy `npm run db:remote` để tạo bảng và 3 tài khoản trên D1 thật.
+5. Kiểm tra tên Pages project trong `wrangler.jsonc`, rồi `npm run deploy`.
+   Khi được hỏi tạo project, chọn đúng project/production branch của bạn.
+6. Mở domain Pages, đăng nhập từng tài khoản và thử tab sensor máy tính.
+
+Có thể dùng Pages Git integration: build command `npm run build`, output `dist`;
+vẫn cần D1 đúng ID/binding `DB` và áp dụng migrations trước khi đăng nhập.
+**Không dùng drag-and-drop ZIP tĩnh** cho bản này vì không triển khai được Functions.
+Các file `.bat` cũ trong `Huong_dan_update/` dành cho bản frontend cũ, không dùng cho kiến trúc hiện tại.
+
+`npm run build` chỉ đưa các browser asset được cho phép vào `dist/`.
+Wrangler bundle thư mục `functions/` riêng. Không upload nguyên thư mục dự án làm assets.
+
+## Cấu trúc
+
+- `index.html`, `style.css`, `app.js`: giao diện người dùng và MQTT.
+- `sensor.html`, `sensor.js`: client thiết bị máy tính với số đo giả lập.
+- `client-api.js`: gọi API đăng nhập/session/sensor; tải MQTT.js khi cần.
+- `mqtt-lab.js`: sơ đồ bản tin thật gửi/nhận, PUBACK và phản hồi thiết bị.
+- `functions/api/[[route]].js`, `server/api.mjs`: backend Pages Functions.
+- `migrations/`: schema và 3 tài khoản đã hash cùng quyền sensor.
+- `wrangler.jsonc`: binding database và cấu hình triển khai.
+- `tests/`: kiểm thử API với SQLite và giao diện với hai MQTT client qua broker giả trong test.
+- `server.c`, `user.c`: giữ tham khảo; không tham gia luồng mới.
+
+`npm test` kiểm tra đăng nhập, quyền sensor, session, CSRF, giới hạn đăng nhập,
+subscribe khi chọn sensor, ON/OFF/requestId và việc loại dữ liệu riêng khỏi bản deploy.
+
+Xem [MQTT-THAT.md](MQTT-THAT.md) để hiểu topic, payload và giới hạn của broker công cộng.

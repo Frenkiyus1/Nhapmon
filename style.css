@@ -590,6 +590,10 @@ footer {
 }
 
 /* MQTT learning panel */
+.watch-btn {
+  margin-top: 16px;
+  width: 100%;
+}
 .sensor-shell {
   max-width: 1200px;
 }

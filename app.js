@@ -1,33 +1,29 @@
 "use strict";
 
-// Real MQTT only. Mosquitto authenticates users and enforces topic ACLs.
+// D1 authenticates web users; the browser subscribes to selected sensors on public Mosquitto.
 (() => {
-  const $ = (id) => document.getElementById(id);
-  const lab = new MqttLearningLab();
-  const devices = new Map();
-  let client = null,
-    session = null,
-    connecting = false,
+  const $ = (id) => document.getElementById(id),
+    api = window.SmartHomeAPI;
+  const lab = new MqttLearningLab(),
+    devices = new Map();
+  let user = null,
+    client = null,
     generation = 0,
-    connectionTimer;
-  let mqttLoading = null;
-  const validId = (value) => /^[A-Za-z0-9_-]{1,64}$/.test(value);
+    connectPromise = null,
+    connectReject,
+    connectTimer,
+    checking = false;
   const makeId = () =>
-    typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
-          n.toString(16).padStart(2, "0"),
-        ).join("");
-  const names = {
-    Den_Khach: "Đèn phòng khách",
-    Dieu_Hoa: "Điều hòa",
-    Quat_Tran: "Quạt trần",
-    Den_Ngu: "Đèn phòng ngủ",
-    May_Loc_Khong_Khi: "Máy lọc không khí",
-  };
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+      n.toString(16).padStart(2, "0"),
+    ).join("");
   function message(text, error = false) {
     $("loginMessage").textContent = text;
     $("loginMessage").className = "message " + (error ? "error" : "");
+  }
+  function connection(text, online = false) {
+    $("connection").textContent = text;
+    $("dot").className = "dot " + (online ? "online" : "offline");
   }
   function log(text, error = false) {
     const li = document.createElement("li"),
@@ -40,30 +36,21 @@
     $("logs").prepend(li);
     while ($("logs").children.length > 60) $("logs").lastChild.remove();
   }
-  function connection(text, online = false) {
-    $("connection").textContent = text;
-    $("dot").className = "dot " + (online ? "online" : "offline");
-  }
-  function setConnecting(value) {
-    connecting = value;
-    for (const id of [
-      "brokerUrl",
-      "uid",
-      "password",
-      "topicPrefix",
-      "loginButton",
-    ])
-      $(id).disabled = value;
-    $("loginButton").textContent = value
-      ? "Đang kết nối…"
-      : "Kết nối Mosquitto";
+  function loginBusy(value) {
+    for (const id of ["uid", "password", "loginButton"]) $(id).disabled = value;
+    $("loginButton").textContent = value ? "Đang đăng nhập…" : "Đăng nhập";
   }
   function refresh() {
-    const all = [...devices.values()];
+    const all = [...devices.values()],
+      selected = devices.get($("labDevice").value);
     $("total").textContent = all.length;
     $("onCount").textContent = all.filter((d) => d.state === "ON").length;
     $("unknownCount").textContent = all.filter((d) => d.state === null).length;
-    $("labSend").disabled = !client?.connected || !session || !all.length;
+    $("labSend").disabled =
+      !selected?.watching ||
+      !selected.canControl ||
+      !!selected.pending ||
+      selected.availability === "offline";
     for (const d of all) {
       d.tag.textContent = d.pending
         ? "Chờ status"
@@ -78,229 +65,148 @@
               ? "off"
               : "");
       d.on.disabled = d.off.disabled =
-        !session ||
         !client?.connected ||
+        !d.watching ||
+        !d.canControl ||
+        d.loading ||
         !!d.pending ||
         d.availability === "offline";
+      d.watch.disabled = d.loading || !!d.pending;
+      d.watch.textContent = d.loading
+        ? "Đang subscribe…"
+        : d.watching
+          ? "Ngừng theo dõi"
+          : "Theo dõi sensor";
     }
   }
-  function disconnect(reason, error = false) {
-    generation++;
-    clearTimeout(connectionTimer);
+  function closeMqtt() {
+    clearTimeout(connectTimer);
     const old = client;
     client = null;
-    session = null;
-    for (const d of devices.values()) clearTimeout(d.pending?.timer);
+    const reject = connectReject;
+    connectReject = null;
+    connectPromise = null;
+    reject?.(new Error("Kết nối MQTT đã đóng."));
+    old?.end(true);
+    for (const d of devices.values()) {
+      clearTimeout(d.pending?.timer);
+      d.pending = null;
+      d.watching = false;
+      d.loading = false;
+    }
+    refresh();
+  }
+  function reset(reason, error = false) {
+    generation++;
+    user = null;
+    closeMqtt();
     devices.clear();
     $("devices").replaceChildren();
     $("labDevice").replaceChildren();
     $("logs").replaceChildren();
-    $("deviceMessage").textContent =
-      "Chưa có dữ liệu sensor. Thiết bị sẽ tự xuất hiện khi có bản tin hợp lệ trên topic của tài khoản.";
     $("password").value = "";
-    old?.end(true);
-    setConnecting(false);
-    lab.reset();
-    refresh();
     $("dashboard").hidden = true;
     $("loginView").hidden = false;
-    connection("Chưa kết nối Mosquitto");
+    lab.reset();
+    loginBusy(false);
+    refresh();
+    connection("Chưa đăng nhập");
     message(reason, error);
   }
-  async function loadMqtt() {
-    if (window.mqtt) return;
-    if (!mqttLoading)
-      mqttLoading = new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        const timer = setTimeout(() => fail(), 15000);
-        const fail = () => {
-          clearTimeout(timer);
-          script.remove();
-          mqttLoading = null;
-          reject(
-            new Error("Không tải được MQTT.js. Kiểm tra Internet rồi thử lại."),
-          );
-        };
-        script.src =
-          "https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js";
-        script.onload = () => {
-          clearTimeout(timer);
-          if (window.mqtt) resolve();
-          else fail();
-        };
-        script.onerror = fail;
-        document.head.append(script);
-      });
-    return mqttLoading;
+  function apiError(error) {
+    if (error.status === 401)
+      reset("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", true);
+    else $("deviceMessage").textContent = error.message;
   }
-  function configuration() {
-    const url = new URL($("brokerUrl").value.trim());
-    if (
-      !["ws:", "wss:"].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.hash
-    )
-      throw new Error(
-        "Nhập URL ws:// hoặc wss://, không đặt tài khoản trong URL.",
-      );
-    if (location.protocol === "https:" && url.protocol !== "wss:")
-      throw new Error("Trang HTTPS cần broker wss://.");
-    if (
-      url.hostname === "test.mosquitto.org" &&
-      ["8080", "8081"].includes(url.port)
-    )
-      throw new Error(
-        "Cổng này của test.mosquitto.org không xác thực user. Hãy nhập Mosquitto riêng có tài khoản và ACL cho hệ thống thật.",
-      );
-    const uid = $("uid").value.trim(),
-      prefix = $("topicPrefix")
-        .value.trim()
-        .replace(/^\/+|\/+$/g, "");
-    if (!validId(uid))
-      throw new Error(
-        "Tên MQTT dùng chữ, số, dấu _ hoặc - để khớp topic và ACL.",
-      );
-    if (!$("password").value)
-      throw new Error("Nhập mật khẩu MQTT trên Mosquitto.");
-    if (
-      !prefix ||
-      prefix.length > 200 ||
-      /[+#\u0000]/.test(prefix) ||
-      prefix.split("/").some((level) => !level.trim())
-    )
-      throw new Error(
-        "Topic gốc không được trống hoặc chứa wildcard +/# hay cấp trống.",
-      );
-    return { url: url.href, uid, prefix, root: `${prefix}/${uid}` };
-  }
-  function subscribe(target, filters) {
-    return new Promise((resolve, reject) =>
-      target.subscribe(filters, { qos: 1 }, (error, granted) => {
-        if (
-          error ||
-          granted?.length !== filters.length ||
-          granted.some((item) => item.qos >= 128)
-        )
-          reject(
-            error ||
-              new Error(
-                "Broker từ chối quyền subscribe. Kiểm tra ACL của user.",
-              ),
-          );
-        else resolve();
-      }),
-    );
-  }
-  $("loginForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (connecting || session) return;
-    let config;
-    try {
-      config = configuration();
-    } catch (error) {
-      message(error.message, true);
-      return;
-    }
-    const attempt = ++generation;
-    setConnecting(true);
-    connection("Đang kết nối Mosquitto…");
-    message("Đang tải thư viện và kết nối broker…");
-    try {
-      await loadMqtt();
-      if (attempt !== generation) return;
-      const filters = ["status", "telemetry", "availability"].map(
-        (kind) => `${config.root}/+/${kind}`,
-      );
-      const mqttClient = window.mqtt.connect(config.url, {
-        clientId: `ete9_web_${makeId().replaceAll("-", "").slice(0, 16)}`,
-        username: config.uid,
-        password: $("password").value,
-        protocolVersion: 4,
-        clean: true,
-        keepalive: 20,
-        connectTimeout: 12000,
-        reconnectPeriod: 0,
-        resubscribe: false,
-        queueQoSZero: false,
-      });
-      client = mqttClient;
-      $("password").value = "";
-      connectionTimer = setTimeout(() => {
-        if (attempt === generation)
-          disconnect(
-            "Quá thời gian kết nối. Kiểm tra địa chỉ WebSocket, Mosquitto và tài khoản/ACL.",
-            true,
-          );
-      }, 15000);
-      // Retained messages may arrive immediately after SUBACK, before the await resumes.
-      const buffered = [];
-      mqttClient.on("message", (topic, bytes, packet) => {
-        if (attempt !== generation) return;
-        if (!session) {
-          if (buffered.length < 100) buffered.push([topic, bytes, packet]);
-          return;
-        }
-        receive(topic, bytes, packet);
-      });
-      mqttClient.on("connect", async () => {
-        try {
-          await subscribe(mqttClient, filters);
-          if (attempt !== generation) return;
-          clearTimeout(connectionTimer);
-          session = config;
-          setConnecting(false);
-          $("currentUid").textContent = config.uid;
-          $("loginView").hidden = true;
-          $("dashboard").hidden = false;
-          connection("Đã kết nối Mosquitto", true);
-          lab.configure(config.root, config.url, filters);
-          $("onLabel").textContent = "Trạng thái ON đã nhận";
-          $("deviceSource").textContent = "Dữ liệu cuối nhận qua Mosquitto";
-          log(
-            "Đã nhận SUBACK cho status, telemetry, availability. Đang chờ dữ liệu thiết bị thật.",
-          );
-          for (const args of buffered) receive(...args);
-          buffered.length = 0;
+  async function ensureClient(url) {
+    if (client?.connected) return client;
+    if (connectPromise) return connectPromise;
+    const epoch = generation;
+    connectPromise = (async () => {
+      await api.loadMqtt();
+      if (epoch !== generation || !user) throw new Error("Phiên đã đóng.");
+      return new Promise((resolve, reject) => {
+        connectReject = reject;
+        const c = window.mqtt.connect(url, {
+          clientId: "ete9_web_" + makeId().slice(0, 16),
+          protocolVersion: 4,
+          clean: true,
+          keepalive: 20,
+          reconnectPeriod: 0,
+          connectTimeout: 12000,
+          resubscribe: false,
+          queueQoSZero: false,
+        });
+        client = c;
+        connection("Đang kết nối Mosquitto…");
+        const failed = (text) => {
+          if (epoch !== generation || client !== c) return;
+          clearTimeout(connectTimer);
+          client = null;
+          connectPromise = null;
+          connectReject = null;
+          reject(new Error(text));
+          c.end(true);
+          for (const d of devices.values()) {
+            clearTimeout(d.pending?.timer);
+            d.pending = null;
+            d.watching = false;
+            d.loading = false;
+          }
+          connection("Mất kết nối Mosquitto");
+          $("deviceMessage").textContent = text;
+          log(text, true);
           refresh();
-        } catch (error) {
-          if (attempt === generation) disconnect(error.message, true);
-        }
+        };
+        connectTimer = setTimeout(
+          () =>
+            failed(
+              "Không kết nối được Mosquitto sau 15 giây. Bấm theo dõi để thử lại.",
+            ),
+          15000,
+        );
+        c.on("connect", () => {
+          if (epoch !== generation || client !== c) return;
+          clearTimeout(connectTimer);
+          connectReject = null;
+          connection("Đã kết nối Mosquitto", true);
+          resolve(c);
+        });
+        c.on("message", (topic, bytes, packet) => {
+          if (epoch === generation && client === c)
+            receive(topic, bytes, packet);
+        });
+        c.on("error", (error) => failed("Lỗi Mosquitto: " + error.message));
+        c.on("close", () =>
+          failed("Kết nối Mosquitto đã đóng. Bấm theo dõi để kết nối lại."),
+        );
       });
-      mqttClient.on("error", (error) => {
-        if (attempt === generation)
-          disconnect(
-            `Kết nối MQTT thất bại: ${error.message}. Kiểm tra broker, tài khoản và quyền truy cập.`,
-            true,
-          );
-      });
-      mqttClient.on("close", () => {
-        if (attempt === generation)
-          disconnect(
-            "Mất kết nối Mosquitto. Kết nối lại để subscribe và nhận dữ liệu mới.",
-            true,
-          );
-      });
+    })();
+    try {
+      return await connectPromise;
     } catch (error) {
-      if (attempt === generation) disconnect(error.message, true);
+      connectPromise = null;
+      throw error;
     }
-  });
-  function addDevice(id) {
-    if (devices.has(id)) return devices.get(id);
-    if (!validId(id) || devices.size >= 50) return null;
+  }
+  function addDevice(sensor) {
     const article = document.createElement("article");
     article.className = "device";
     article.innerHTML =
-      '<div class="device-head"><div class="device-icon" aria-hidden="true">◉</div><span class="tag"></span></div><h3></h3><div class="device-id"></div><p class="muted availability"></p><dl class="sensor-values"></dl><p class="muted received-at">Chưa có bản tin</p><div class="actions"><button class="on-btn" type="button">Bật / ON</button><button class="off-btn" type="button">Tắt / OFF</button></div><p class="response" role="status">Chưa có trạng thái phần cứng. Chỉ gửi ON/OFF nếu firmware hỗ trợ.</p>';
+      '<div class="device-head"><div class="device-icon" aria-hidden="true">◉</div><span class="tag"></span></div><h3></h3><div class="device-id"></div><button class="outline watch-btn" type="button">Theo dõi sensor</button><p class="muted availability">Chưa biết trạng thái kết nối thiết bị</p><dl class="sensor-values"></dl><p class="muted received-at">Chưa subscribe sensor này</p><div class="actions"><button class="on-btn" type="button">Bật / ON</button><button class="off-btn" type="button">Tắt / OFF</button></div><p class="response" role="status">Chọn theo dõi để nhận dữ liệu sensor qua Mosquitto.</p>';
     const find = (selector) => article.querySelector(selector);
-    find("h3").textContent = names[id] || id;
-    find(".device-id").textContent = id;
+    find("h3").textContent = sensor.name;
+    find(".device-id").textContent = sensor.deviceId;
     const d = {
-      id,
+      ...sensor,
       state: null,
       pending: null,
       availability: null,
+      watching: false,
+      loading: false,
+      config: null,
       tag: find(".tag"),
+      watch: find(".watch-btn"),
       on: find(".on-btn"),
       off: find(".off-btn"),
       response: find(".response"),
@@ -308,33 +214,141 @@
       received: find(".received-at"),
       availabilityNode: find(".availability"),
     };
-    d.availabilityNode.textContent = "Chưa biết trạng thái kết nối thiết bị";
-    d.on.addEventListener("click", () => control(id, "ON"));
-    d.off.addEventListener("click", () => control(id, "OFF"));
-    devices.set(id, d);
+    d.watch.addEventListener("click", () => toggleWatch(d));
+    d.on.addEventListener("click", () => control(d, "ON"));
+    d.off.addEventListener("click", () => control(d, "OFF"));
+    devices.set(d.id, d);
     $("devices").append(article);
     const option = document.createElement("option");
-    option.value = id;
-    option.textContent = names[id] || id;
+    option.value = d.id;
+    option.textContent = d.name;
     $("labDevice").append(option);
-    $("deviceMessage").textContent =
-      "Thiết bị được nhận diện theo topic; giá trị và thời điểm dưới đây là bản tin cuối web đã nhận.";
+  }
+  async function dashboard(profile) {
+    const epoch = ++generation;
+    user = profile;
+    const result = await api.sensors();
+    if (epoch !== generation) return;
+    devices.clear();
+    $("devices").replaceChildren();
+    $("labDevice").replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Chọn sensor để theo dõi";
+    $("labDevice").append(placeholder);
+    result.sensors.forEach(addDevice);
+    $("currentUid").textContent = profile.username;
+    $("password").value = "";
+    $("password").type = "password";
+    $("reveal").textContent = "Hiện";
+    $("reveal").setAttribute("aria-pressed", "false");
+    $("loginView").hidden = true;
+    $("dashboard").hidden = false;
+    connection("Đã đăng nhập · Chưa theo dõi sensor");
+    $("deviceMessage").textContent = result.sensors.length
+      ? "Chọn “Theo dõi sensor” để web tự subscribe topic. Chưa có dữ liệu nào được tạo giả trên trang người dùng."
+      : "Tài khoản chưa được gán sensor trong D1.";
+    log(
+      "Đã đăng nhập web qua Cloudflare D1. Chưa kết nối broker cho tới khi chọn sensor.",
+    );
     refresh();
-    return d;
+  }
+  async function toggleWatch(d, forceOn = false) {
+    if (!user || d.loading || d.pending) return;
+    const epoch = generation;
+    if (d.watching) {
+      if (forceOn) return;
+      d.loading = true;
+      refresh();
+      client.unsubscribe(
+        Object.values(d.config.topics).filter(
+          (topic) => topic !== d.config.topics.control,
+        ),
+        (error) => {
+          if (epoch !== generation) return;
+          d.loading = false;
+          if (error) {
+            d.response.textContent =
+              "Chưa hủy được subscription: " + error.message;
+            refresh();
+            return;
+          }
+          d.watching = false;
+          d.received.textContent =
+            "Đã ngừng theo dõi · số liệu đang hiển thị có thể cũ";
+          log("UNSUBSCRIBE " + d.name);
+          refresh();
+        },
+      );
+      return;
+    }
+    d.loading = true;
+    refresh();
+    try {
+      const config = await api.sensor(d.id);
+      if (epoch !== generation) return;
+      const c = await ensureClient(config.brokerUrl);
+      if (epoch !== generation) return;
+      d.config = config;
+      d.availability = null;
+      const filters = ["status", "telemetry", "availability"].map(
+        (kind) => config.topics[kind],
+      );
+      lab.configure(config.topicBase, config.brokerUrl, filters);
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          c.unsubscribe(filters, () => {});
+          reject(
+            new Error(
+              "Broker chưa trả SUBACK sau 15 giây. Bấm theo dõi để thử lại.",
+            ),
+          );
+        }, 15000);
+        c.subscribe(filters, { qos: 1 }, (error, granted) => {
+          clearTimeout(timer);
+          if (
+            error ||
+            granted?.length !== filters.length ||
+            granted.some((g) => g.qos >= 128)
+          )
+            reject(error || new Error("Broker từ chối subscribe sensor."));
+          else resolve();
+        });
+      });
+      if (epoch !== generation || c !== client) return;
+      d.watching = true;
+      $("labDevice").value = d.id;
+      d.received.textContent = "Đã subscribe · chờ dữ liệu mới từ sensor";
+      log("SUBSCRIBE " + filters.join(", "));
+      $("deviceMessage").textContent =
+        "Đang nhận dữ liệu " + d.name + " qua Mosquitto.";
+    } catch (error) {
+      if (epoch === generation) {
+        d.watching = false;
+        d.response.textContent = error.message;
+        apiError(error);
+      }
+    } finally {
+      if (epoch === generation) {
+        d.loading = false;
+        refresh();
+      }
+    }
   }
   function receive(topic, bytes, packet = {}) {
-    if (!session || bytes.length > 16384) return;
-    const prefix = `${session.root}/`;
-    if (!topic.startsWith(prefix)) return;
-    const levels = topic.slice(prefix.length).split("/");
-    if (
-      levels.length !== 2 ||
-      !validId(levels[0]) ||
-      !["status", "telemetry", "availability"].includes(levels[1])
-    )
-      return;
-    const [id, kind] = levels,
-      raw = bytes.toString();
+    if (!user || bytes.length > 16384) return;
+    const d = [...devices.values()].find(
+      (device) =>
+        device.config &&
+        (device.watching || device.loading) &&
+        Object.values(device.config.topics).includes(topic),
+    );
+    if (!d) return;
+    const kind = Object.keys(d.config.topics).find(
+      (key) => d.config.topics[key] === topic,
+    );
+    if (kind === "control") return;
+    const raw = bytes.toString();
     let data;
     if (kind === "availability" && ["online", "offline"].includes(raw.trim()))
       data = raw.trim();
@@ -342,49 +356,26 @@
       try {
         data = JSON.parse(raw);
       } catch {
-        log(`${topic}: JSON không hợp lệ; chưa cập nhật thiết bị.`, true);
+        log("JSON không hợp lệ trên " + topic, true);
         return;
       }
-      if (!data || typeof data !== "object" || Array.isArray(data)) {
-        log(`${topic}: payload cần là JSON object.`, true);
-        return;
-      }
+      if (!data || typeof data !== "object" || Array.isArray(data)) return;
     }
-    if (kind === "status" && !["ON", "OFF"].includes(data.state)) {
-      log(`${topic}: status thiếu state ON/OFF.`, true);
-      return;
-    }
-    if (
-      kind === "availability" &&
-      !["online", "offline"].includes(
-        typeof data === "string" ? data : data.state,
-      )
-    ) {
-      log(`${topic}: availability cần online/offline.`, true);
-      return;
-    }
-    const d = addDevice(id);
-    if (!d) return;
     let confirmed = false;
     if (kind === "status") {
-      if (packet.retain && d.pending)
-        log(
-          `${topic}: retained status không được dùng để xác nhận lệnh đang chờ.`,
-        );
-      else {
-        d.state = data.state;
-        if (
-          d.pending &&
-          !packet.retain &&
-          data.requestId === d.pending.requestId &&
-          data.state === d.pending.cmd
-        ) {
-          clearTimeout(d.pending.timer);
-          d.pending = null;
-          confirmed = true;
-          d.response.textContent = `Firmware xác nhận ${data.state}, requestId khớp.`;
-        } else
-          d.response.textContent = `Đã nhận state ${data.state}${packet.retain ? " (retained)" : ""}${d.pending ? "; chưa xác nhận requestId của lệnh đang chờ" : ""}.`;
+      if (!["ON", "OFF"].includes(data.state)) return;
+      if (!(packet.retain && d.pending)) d.state = data.state;
+      if (
+        d.pending &&
+        !packet.retain &&
+        data.requestId === d.pending.requestId &&
+        data.state === d.pending.cmd
+      ) {
+        clearTimeout(d.pending.timer);
+        d.pending = null;
+        confirmed = true;
+        d.response.textContent =
+          "Sensor xác nhận " + data.state + ", requestId khớp.";
       }
     } else if (kind === "telemetry") {
       d.values.replaceChildren();
@@ -392,90 +383,134 @@
         const dt = document.createElement("dt"),
           dd = document.createElement("dd");
         dt.textContent = key;
-        dd.textContent =
-          typeof value === "object"
-            ? JSON.stringify(value).slice(0, 300)
-            : String(value).slice(0, 300);
+        dd.textContent = (
+          typeof value === "object" ? JSON.stringify(value) : String(value)
+        ).slice(0, 300);
         d.values.append(dt, dd);
       }
     } else {
-      d.availability = typeof data === "string" ? data : data.state;
-      d.availabilityNode.textContent = `Availability cuối nhận: ${d.availability}${packet.retain ? " (retained; có thể cũ)" : ""}`;
+      const state = typeof data === "string" ? data : data.state;
+      if (!["online", "offline"].includes(state)) return;
+      d.availability = state;
+      d.availabilityNode.textContent =
+        "Availability cuối nhận: " +
+        state +
+        (packet.retain ? " (retained; có thể cũ)" : "");
     }
-    d.received.textContent = `Web nhận lúc ${new Date().toLocaleTimeString("vi-VN")}${packet.retain ? " · Retained: dữ liệu đã lưu, có thể cũ" : ""}`;
+    d.received.textContent =
+      "Web nhận lúc " +
+      new Date().toLocaleTimeString("vi-VN") +
+      (packet.retain ? " · Retained: có thể là dữ liệu cũ" : "");
     lab.received(topic, raw, kind, !!packet.retain, confirmed);
-    log(
-      `RX ${topic} · ${raw.slice(0, 600)}${packet.retain ? " [retained]" : ""}`,
-    );
+    log("RX " + topic + " · " + raw.slice(0, 600));
     refresh();
   }
-  function control(id, cmd) {
-    const d = devices.get(id);
+  async function control(d, cmd) {
     if (
-      !d ||
+      !d?.watching ||
+      !d.canControl ||
       !client?.connected ||
-      !session ||
+      d.loading ||
       d.pending ||
       d.availability === "offline" ||
       !["ON", "OFF"].includes(cmd)
     )
       return;
-    const requestId = makeId(),
-      s = session,
-      c = client;
-    const topic = `${s.root}/${id}/control`,
-      payload = JSON.stringify({ command: cmd, requestId });
-    const pending = { cmd, requestId, timer: null };
-    d.pending = pending;
-    d.response.textContent = "Đang chờ firmware trả status cùng requestId…";
-    lab.sent(topic, payload);
-    log(`TX ${topic} · ${payload}`);
+    const epoch = generation;
+    d.loading = true;
     refresh();
-    const fail = (text) => {
-      if (session !== s || d.pending !== pending) return;
-      clearTimeout(pending.timer);
-      d.pending = null;
-      d.response.textContent = text;
-      lab.failure(text);
-      log(text, true);
-      refresh();
-    };
-    pending.timer = setTimeout(
-      () =>
-        fail(
-          "Chưa nhận status khớp sau 10 giây. Chưa xác định kết quả lệnh; kiểm tra thiết bị trước khi gửi lại.",
-        ),
-      10000,
-    );
-    c.publish(topic, payload, { qos: 1, retain: false }, (error) => {
-      if (session !== s || d.pending !== pending) return;
-      if (error) fail("Không gửi được lệnh MQTT: " + error.message);
-      else {
-        lab.ack();
-        log(`PUBACK từ Mosquitto · requestId ${requestId}`);
+    try {
+      const allowed = await api.sensor(d.id);
+      if (epoch !== generation || !d.watching) return;
+      if (!allowed.canControl)
+        throw new Error("Tài khoản không có quyền điều khiển sensor.");
+      const c = client;
+      if (!c?.connected) throw new Error("Mosquitto đã mất kết nối.");
+      const requestId = makeId(),
+        payload = JSON.stringify({ command: cmd, requestId });
+      const pending = { cmd, requestId, timer: null };
+      d.pending = pending;
+      const fail = (text) => {
+        if (epoch !== generation || d.pending !== pending) return;
+        clearTimeout(pending.timer);
+        d.pending = null;
+        d.response.textContent = text;
+        lab.failure(text);
+        log(text, true);
+        refresh();
+      };
+      pending.timer = setTimeout(
+        () =>
+          fail(
+            "Chưa có status khớp sau 10 giây. Chưa xác định kết quả; kiểm tra sensor trước khi gửi lại.",
+          ),
+        10000,
+      );
+      d.response.textContent = "Đang chờ status cùng requestId…";
+      lab.sent(allowed.topics.control, payload);
+      log("TX " + allowed.topics.control + " · " + payload);
+      c.publish(
+        allowed.topics.control,
+        payload,
+        { qos: 1, retain: false },
+        (error) => {
+          if (epoch !== generation || d.pending !== pending) return;
+          if (error) fail("Không gửi được lệnh: " + error.message);
+          else {
+            lab.ack();
+            log("PUBACK · requestId " + requestId);
+          }
+        },
+      );
+    } catch (error) {
+      if (epoch === generation) {
+        d.response.textContent = error.message;
+        apiError(error);
       }
-    });
-  }
-  $("addDeviceForm").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const id = $("deviceId").value.trim();
-    if (!session || !validId(id)) {
-      $("deviceMessage").textContent =
-        "ID chỉ gồm chữ, số, _ và -; cần kết nối broker trước.";
-      return;
+    } finally {
+      if (epoch === generation) {
+        d.loading = false;
+        refresh();
+      }
     }
-    const d = addDevice(id);
-    $("deviceMessage").textContent = d
-      ? `Đang theo dõi ${id}. Thêm ID không có nghĩa thiết bị đã kết nối.`
-      : "Tối đa 50 thiết bị trong một phiên.";
-    if (d) $("labDevice").value = id;
+  }
+  $("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    loginBusy(true);
+    message("Đang kiểm tra tài khoản…");
+    try {
+      const result = await api.login(
+        $("uid").value.trim(),
+        $("password").value,
+      );
+      await dashboard(result.user);
+    } catch (error) {
+      reset(error.message, true);
+    } finally {
+      loginBusy(false);
+    }
   });
-  $("labSend").addEventListener("click", () =>
-    control($("labDevice").value, $("labCommand").value),
+  $("labDevice").addEventListener("change", () => {
+    const d = devices.get($("labDevice").value);
+    if (d) void toggleWatch(d, true);
+    refresh();
+  });
+  $("labSend").addEventListener(
+    "click",
+    () =>
+      void control(devices.get($("labDevice").value), $("labCommand").value),
   );
-  $("logout").addEventListener("click", () =>
-    disconnect("Đã ngắt kết nối Mosquitto."),
-  );
+  $("logout").addEventListener("click", async () => {
+    $("logout").disabled = true;
+    try {
+      await api.logout();
+      reset("Đã đăng xuất.");
+    } catch (error) {
+      $("deviceMessage").textContent = "Chưa đăng xuất được: " + error.message;
+    } finally {
+      $("logout").disabled = false;
+    }
+  });
   $("clearLog").addEventListener("click", () => $("logs").replaceChildren());
   $("reveal").addEventListener("click", () => {
     const show = $("password").type === "password";
@@ -483,10 +518,36 @@
     $("reveal").textContent = show ? "Ẩn" : "Hiện";
     $("reveal").setAttribute("aria-pressed", String(show));
   });
+  async function checkSession() {
+    if (!user || checking) return;
+    checking = true;
+    try {
+      const result = await api.session();
+      if (result.user.username !== user?.username)
+        reset("Tài khoản đã thay đổi ở tab khác. Vui lòng đăng nhập lại.");
+    } catch (error) {
+      if (error.status === 401)
+        reset("Phiên đã hết hạn. Vui lòng đăng nhập lại.", true);
+    } finally {
+      checking = false;
+    }
+  }
+  setInterval(checkSession, 60000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void checkSession();
+  });
   window.addEventListener("pagehide", () => {
     generation++;
-    client?.end(true);
+    closeMqtt();
   });
   refresh();
-  connection("Chưa kết nối Mosquitto");
+  connection("Chưa đăng nhập");
+  loginBusy(true);
+  api
+    .session()
+    .then((result) => dashboard(result.user))
+    .catch((error) => {
+      if (error.status !== 401) message(error.message, true);
+    })
+    .finally(() => loginBusy(false));
 })();
