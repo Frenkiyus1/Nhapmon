@@ -904,25 +904,6 @@ footer {
   display: inline-block;
   margin: 5px 0;
 }
-.lab-details {
-  border-top: 1px solid var(--line);
-  padding: 16px 0 0;
-  margin-top: 16px;
-}
-.lab-details summary {
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-}
-.lab-details ul {
-  padding-left: 20px;
-  font-size: 12px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.lab-details li {
-  padding: 4px 0;
-}
 .lab-trace {
   padding: 0;
   margin: 18px 0 0;
@@ -943,28 +924,6 @@ footer {
   font-size: 12px;
   color: var(--muted);
   line-height: 1.6;
-}
-.lesson-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 24px;
-  margin-top: 12px;
-}
-.lesson-grid h3 {
-  font-size: 13px;
-  margin: 10px 0;
-}
-.lesson-grid p,
-.lesson-grid a {
-  font-size: 12px;
-  line-height: 1.8;
-  color: var(--muted);
-}
-.lesson-grid a {
-  color: var(--teal);
-}
-.lesson-grid code {
-  overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
   .mqtt-lab {
@@ -1030,8 +989,7 @@ footer {
       bottom: calc(100% - 10px);
     }
   }
-  .lab-packets,
-  .lesson-grid {
+  .lab-packets {
     grid-template-columns: 1fr;
   }
 }

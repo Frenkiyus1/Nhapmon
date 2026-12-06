@@ -294,7 +294,7 @@
       const filters = ["status", "telemetry", "availability"].map(
         (kind) => config.topics[kind],
       );
-      lab.configure(config.topicBase, config.brokerUrl, filters);
+      lab.configure(config.brokerUrl);
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           c.unsubscribe(filters, () => {});

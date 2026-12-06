@@ -23,20 +23,11 @@ window.MqttLearningLab = class MqttLearningLab {
     this.$("labSensorState").textContent = "Chưa có dữ liệu";
     this.highlight();
   }
-  configure(root, broker, filters) {
+  configure(broker) {
     this.reset();
     this.$("labMode").textContent = "MQTT thật · Mosquitto";
     this.$("labWebState").textContent = "Đã subscribe";
     this.$("labBrokerState").textContent = new URL(broker).host;
-    this.$("labSubscriptions").replaceChildren();
-    for (const filter of filters) {
-      const li = document.createElement("li");
-      li.textContent = `Web subscribe: ${filter}`;
-      this.$("labSubscriptions").append(li);
-    }
-    const li = document.createElement("li");
-    li.textContent = `Thiết bị cần subscribe: ${root}/control (web không quan sát trực tiếp subscription phía thiết bị).`;
-    this.$("labSubscriptions").append(li);
   }
   highlight(node, link, direction) {
     for (const id of ["labWeb", "labBroker", "labSensor"])

@@ -202,79 +202,11 @@
               <div>Payload: <code id="labStatusPayload">—</code></div>
             </div>
           </div>
-          <details open class="lab-details">
-            <summary>Ai đang subscribe topic nào?</summary>
-            <ul id="labSubscriptions"></ul>
-          </details>
           <ol
             id="labTrace"
             class="lab-trace"
             aria-label="Các chặng truyền bản tin"
           ></ol>
-          <details class="lab-details">
-            <summary>Hiểu cách hệ thống MQTT hoạt động</summary>
-            <div class="lesson-grid">
-              <article>
-                <h3>Publish / Subscribe</h3>
-                <p>
-                  Web và sensor đều kết nối Mosquitto. Sensor publish dữ liệu;
-                  web subscribe topic để nhận. Khi cần điều khiển, web publish
-                  lệnh; firmware phải subscribe topic control tương ứng.
-                </p>
-              </article>
-              <article>
-                <h3>QoS 1 và phản hồi thiết bị</h3>
-                <p>
-                  PUBACK chỉ xác nhận chặng MQTT từ web tới broker, không chứng
-                  minh phần cứng đã chạy. Firmware phải gửi status kèm requestId
-                  của lệnh để web xác nhận. QoS 1 có thể gửi lặp; firmware cần
-                  xử lý requestId trùng một cách an toàn.
-                </p>
-              </article>
-              <article>
-                <h3>Định dạng dữ liệu</h3>
-                <p>
-                  Đề xuất topic: <code>gốc/user/device/control</code>,
-                  <code>…/status</code>, <code>…/telemetry</code> và
-                  <code>…/availability</code>. Dữ liệu sensor là JSON như
-                  <code>{"temperature":27.5,"humidity":65}</code>. Xem file
-                  MQTT-THAT.md để viết firmware khớp web.
-                </p>
-              </article>
-              <article>
-                <h3>Đăng nhập web và MQTT</h3>
-                <p>
-                  Cloudflare D1 quản lý tài khoản web và danh sách sensor. MQTT
-                  tới Mosquitto công cộng không mang mật khẩu web. Quyền trong
-                  D1 kiểm soát ứng dụng, không bảo vệ dữ liệu công khai trên
-                  broker.
-                </p>
-              </article>
-              <article>
-                <h3>Dữ liệu cũ và mất kết nối</h3>
-                <p>
-                  Web đánh dấu bản tin retained và thời điểm nhận. Có dữ liệu cũ
-                  không có nghĩa sensor đang online. Firmware có thể dùng Last
-                  Will trên topic availability để báo offline; lệnh control luôn
-                  retain false.
-                </p>
-              </article>
-              <article>
-                <h3>WebSocket và MQTT TCP</h3>
-                <p>
-                  Web kết nối qua ws/wss, sensor có thể dùng TCP/TLS. Cả hai
-                  phải tới cùng Mosquitto và cùng topic. Trang HTTPS cần wss.
-                  Không cần server C làm trung gian cho kiến trúc này.
-                </p>
-                <a
-                  href="https://mosquitto.org/man/mosquitto-conf-5.html"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Tài liệu cấu hình Mosquitto ↗</a
-                >
-              </article>
-            </div>
-          </details>
         </section>
         <div class="section-head">
           <h2>Danh sách thiết bị</h2>
