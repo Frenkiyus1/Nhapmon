@@ -14,9 +14,9 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "ete9-smarthome-db",
-      "database_id": "333d4643-881d-48d2-b37c-90586e41644d",
-      "migrations_dir": "migrations",
+"database_name": "e9nhapmon13",
+"database_id": "333d4643-881d-48d2-b37c-90586e41644d",
+"migrations_dir": "migrations"
     },
   ],
 }
