@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import worker from "../server/worker.mjs";
 import { onRequest } from "../server/api.mjs";
 import { D1SQLite, fixtureDb } from "./helpers/d1.mjs";
 const origin = "https://smarthome.example";
@@ -9,9 +10,8 @@ function request(
   path,
   { method = "GET", data, cookie, requestOrigin = origin, headers = {} } = {},
 ) {
-  return onRequest({
-    env: { DB: db },
-    request: new Request(origin + "/api/" + path, {
+  return worker.fetch(
+    new Request(origin + "/api/" + path, {
       method,
       headers: {
         ...(method === "POST"
@@ -22,7 +22,8 @@ function request(
       },
       ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
     }),
-  });
+    { DB: db },
+  );
 }
 async function login(db, username = "UID_01") {
   const response = await request(db, "login", {

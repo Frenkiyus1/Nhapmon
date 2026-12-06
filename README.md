@@ -1,11 +1,11 @@
 # SmartHome ETE9 — Nhóm 13
 
-Cloudflare Pages + Functions + D1 quản lý tài khoản và quyền xem sensor.
+Cloudflare Workers + Static Assets + D1 quản lý tài khoản và quyền xem sensor.
 Người dùng đăng nhập, chọn sensor, web tự SUBSCRIBE/PUBLISH tới Mosquitto bằng MQTT.js.
 Không cần người dùng gõ lệnh terminal.
 
 ```text
-Đăng nhập web → Pages Functions → D1 (users, sessions, sensors, user_sensors)
+Đăng nhập web → Worker API → D1 (users, sessions, sensors, user_sensors)
 Chọn sensor → Web MQTT client ⇄ test.mosquitto.org ⇄ sensor / sensor.html
 ```
 
@@ -38,7 +38,7 @@ Số đo temperature/humidity là giả lập; trao đổi MQTT qua Mosquitto l�
 Không dùng `python -m http.server` hoặc mở file trực tiếp cho bản này: cần API và D1.
 Không phải nhập URL broker/topic trên form; topic sensor được lấy từ database.
 
-## Triển khai Cloudflare Pages + D1
+## Triển khai Cloudflare Workers + D1
 
 Đây là thao tác một lần của người quản lý web; người dùng cuối chỉ truy cập và bấm nút.
 
@@ -46,17 +46,18 @@ Không phải nhập URL broker/topic trên form; topic sensor được lấy t�
 2. Tạo D1: `npx wrangler d1 create ete9-smarthome-db`.
 3. Điền `database_id` thực vào `wrangler.jsonc` (thay UUID toàn số 0).
 4. Chạy `npm run db:remote` để tạo bảng và 3 tài khoản trên D1 thật.
-5. Kiểm tra tên Pages project trong `wrangler.jsonc`, rồi `npm run deploy`.
-   Khi được hỏi tạo project, chọn đúng project/production branch của bạn.
-6. Mở domain Pages, đăng nhập từng tài khoản và thử tab sensor máy tính.
+5. Đặt `name` trong `wrangler.jsonc` trùng tên Worker đã tạo, rồi `npm run deploy`.
+6. Mở domain Worker, đăng nhập từng tài khoản và thử tab sensor máy tính.
 
-Có thể dùng Pages Git integration: build command `npm run build`, output `dist`;
-vẫn cần D1 đúng ID/binding `DB` và áp dụng migrations trước khi đăng nhập.
-**Không dùng drag-and-drop ZIP tĩnh** cho bản này vì không triển khai được Functions.
+Nếu dùng Workers Builds kết nối Git, đặt deploy command là `npx wrangler deploy`.
+Build command trên dashboard có thể để trống vì `build.command` trong `wrangler.jsonc`
+tự chạy `npm run build`. Không dùng `--assets=.`: chỉ `dist/` chứa asset công khai.
+Commit/push cấu hình mới trước khi Retry deployment; vẫn cần D1 đúng ID/binding `DB`
+và áp dụng migrations trước khi đăng nhập. Không dùng ZIP tĩnh vì website cần API.
 Các file `.bat` cũ trong `Huong_dan_update/` dành cho bản frontend cũ, không dùng cho kiến trúc hiện tại.
 
 `npm run build` chỉ đưa các browser asset được cho phép vào `dist/`.
-Wrangler bundle thư mục `functions/` riêng. Không upload nguyên thư mục dự án làm assets.
+Wrangler bundle `server/worker.mjs` và API riêng. Không upload nguyên thư mục dự án làm assets.
 
 ## Cấu trúc
 
@@ -64,7 +65,8 @@ Wrangler bundle thư mục `functions/` riêng. Không upload nguyên thư mục
 - `sensor.html`, `sensor.js`: client thiết bị máy tính với số đo giả lập.
 - `client-api.js`: gọi API đăng nhập/session/sensor; tải MQTT.js khi cần.
 - `mqtt-lab.js`: sơ đồ bản tin thật gửi/nhận, PUBACK và phản hồi thiết bị.
-- `functions/api/[[route]].js`, `server/api.mjs`: backend Pages Functions.
+- `server/worker.mjs`, `server/api.mjs`: điểm vào Worker và backend API.
+- `functions/api/[[route]].js`: adapter Pages cũ, không được dùng khi deploy Worker.
 - `migrations/`: schema và 3 tài khoản đã hash cùng quyền sensor.
 - `wrangler.jsonc`: binding database và cấu hình triển khai.
 - `tests/`: kiểm thử API với SQLite và giao diện với hai MQTT client qua broker giả trong test.

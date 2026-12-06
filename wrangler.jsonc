@@ -2,12 +2,20 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ete9-smarthome",
   "compatibility_date": "2025-01-01",
-  "pages_build_output_dir": "./dist",
+  "main": "server/worker.mjs",
+  "build": {
+    "command": "npm run build",
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"],
+  },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "ete9-smarthome-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "333d4643-881d-48d2-b37c-90586e41644d",
       "migrations_dir": "migrations",
     },
   ],

@@ -24,13 +24,9 @@ fs.mkdirSync(output, { recursive: true });
 for (const file of assets)
   fs.copyFileSync(path.join(root, file), path.join(output, file));
 fs.writeFileSync(
-  path.join(output, "_routes.json"),
-  JSON.stringify({ version: 1, include: ["/api/*"], exclude: [] }, null, 2),
-);
-fs.writeFileSync(
   path.join(output, "_headers"),
   "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: same-origin\n  X-Frame-Options: DENY\n",
 );
 console.log(
-  "Prepared dist/ for Pages. functions/ is bundled by Wrangler; only browser files are public.",
+  "Prepared dist/ for Workers Static Assets; only browser files are public.",
 );
