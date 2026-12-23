@@ -76,7 +76,7 @@ test("login, cookie session, sensor authorization and logout", async () => {
   );
   assert.equal((await request(db, "sensors/sensor_B", { cookie: token })).status, 404);
   const descriptor = await (await request(db, "sensors/sensor_A", { cookie: token })).json();
-  assert.equal(descriptor.brokerUrl, "wss://test.mosquitto.org:8081/mqtt");
+  assert.equal(descriptor.brokerUrl, "wss://broker.emqx.io:8084/mqtt");
   assert.equal(descriptor.topics.telemetry, "test/project/UID_01/sensor_A/telemetry");
   assert.equal("password" in descriptor, false);
   assert.equal("password_hash" in sensors.sensors[0], false);

@@ -216,7 +216,7 @@ export async function handleApi({ request, env }) {
         name: sensor.name,
         deviceId: sensor.device_id,
         canControl: !!sensor.can_control,
-        brokerUrl: "wss://test.mosquitto.org:8081/mqtt",
+        brokerUrl: "wss://broker.emqx.io:8084/mqtt",
         topicBase: topic,
         topics: {
           control: topic + "/control",
